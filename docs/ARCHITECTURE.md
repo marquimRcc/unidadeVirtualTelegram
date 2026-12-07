@@ -2,15 +2,21 @@
 
 ## Visão do produto
 
-TeleVault Desktop é um cliente Linux para o Teldrive. Ele não implementa outro catálogo de arquivos nem grava diretamente no Telegram. O Teldrive continua sendo o núcleo de armazenamento; o TeleVault oferece configuração simples, backups, automações e montagem de uma unidade virtual.
+TeleVault Desktop é o cliente multiplataforma para uma unidade virtual baseada no Telegram. O projeto terá dois backends selecionáveis:
+
+- **Teldrive mode**: usa o Teldrive como núcleo de armazenamento, catálogo, API e rclone.
+- **Telegram Forum mode**: usa um supergrupo privado com Fórum; cada tópico de primeiro nível aparece como uma pasta e cada documento é publicado dentro do tópico correspondente.
+
+O TeleVault oferece configuração simples, backups, automações e montagem de uma unidade virtual. O projeto não deve misturar os catálogos: cada backend possui seu próprio adaptador e modelo de persistência.
 
 ## Princípios
 
-1. Uma única fonte de verdade: catálogo, pastas virtuais, compartilhamento e lixeira pertencem ao Teldrive.
-2. O TeleVault usa a API do Teldrive e o rclone compatível, sem duplicar Telethon/MTProto.
-3. O usuário pode usar a interface web do Teldrive e o mount Linux sem perder consistência.
-4. O modo offline trabalha apenas com fila local; não promete disponibilidade do Telegram.
-5. Credenciais ficam no keyring do sistema ou em arquivo com permissões restritas.
+1. Uma única fonte de verdade por backend; nunca manter dois catálogos para o mesmo mount.
+2. O Teldrive mode usa a API do Teldrive e o rclone compatível.
+3. O Telegram Forum mode usa MTProto/Bot API somente no adaptador do fórum.
+4. O usuário pode usar a interface do backend e o mount sem perder consistência.
+5. O modo offline trabalha apenas com fila local; não promete disponibilidade do Telegram.
+6. Credenciais ficam no keyring do sistema ou em arquivo com permissões restritas.
 
 ## Componentes
 
@@ -22,33 +28,45 @@ TeleVault Desktop é um cliente Linux para o Teldrive. Ele não implementa outro
 └──────────────┬───────────────┘
                │ HTTPS / API key
 ┌──────────────▼───────────────┐
-│ Teldrive                     │
-│ API • web UI • workers        │
+│ Backend selecionado           │
+│ Teldrive API ou Forum API     │
 │ catálogo • PostgreSQL         │
 └──────────────┬───────────────┘
-               │ MTProto
+               │ MTProto / Bot API
 ┌──────────────▼───────────────┐
 │ Telegram                     │
-│ canais de armazenamento       │
+│ canais ou tópicos de fórum    │
 └──────────────────────────────┘
 
-TeleVault mount helper ──> rclone fork Teldrive ──> Teldrive API
+TeleVault mount helper ──> rclone backend ──> Teldrive API ou Forum adapter
 ```
 
 ## Fluxos principais
 
 ### Primeiro uso
 
-1. Usuário informa URL do Teldrive e uma API key.
-2. TeleVault verifica `rclone help backend teldrive`, conectividade e permissões.
-3. Cria um perfil de mount e oferece `~/TeleVault` ou `/mnt/televault`.
-4. Executa `rclone lsf` para validar a conexão.
+1. Usuário escolhe Teldrive mode ou Telegram Forum mode.
+2. No Teldrive mode, informa URL e API key; no Forum mode, escolhe um supergrupo privado com Fórum.
+3. TeleVault verifica conectividade, permissões e o adaptador de mount.
+4. Cria um perfil de mount e oferece `~/TeleVault`, `/mnt/televault` ou uma letra no Windows.
+5. Executa uma listagem inicial para validar a conexão.
+
+### Telegram Forum mode
+
+1. O root do mount representa um supergrupo configurado como Fórum.
+2. Cada tópico de primeiro nível aparece como diretório.
+3. Ao criar uma pasta, o adaptador cria o tópico correspondente, se necessário.
+4. Ao copiar um arquivo, o adaptador envia um documento para o tópico.
+5. O banco registra `chat_id`, `topic_id`, `message_id`, caminho lógico, nome, tamanho e hash.
+6. Telegram não oferece sub-tópicos; subpastas ficam como caminhos lógicos no catálogo ou como nomes hierárquicos.
+
+O canal comum não deve ser tratado como filesystem. Para mapeamento visual de pastas, o alvo é um supergrupo privado com Fórum e o usuário/bot precisa de `manage_topics`.
 
 ### Backup automático
 
-1. Usuário seleciona uma pasta local e uma pasta lógica do Teldrive.
+1. Usuário seleciona uma pasta local e um destino lógico do backend escolhido.
 2. Agente local gera um job idempotente.
-3. Upload usa `rclone copy`, com concorrência conservadora.
+3. No Teldrive mode, o upload usa `rclone copy`; no Forum mode, usa o adaptador Telegram Forum.
 4. O job registra arquivos, duração, bytes, erros e próxima tentativa.
 5. `inotify` apenas agenda uma nova execução; não envia cada evento individualmente.
 
@@ -67,8 +85,10 @@ O caminho é uma pasta lógica do Teldrive. O canal Telegram é detalhe de armaz
 - `backup_jobs`: origem, destino, schedule, watcher, estado, última execução.
 - `run_history`: job, início, fim, bytes, arquivos, erro.
 - `agent_state`: versão de schema e checkpoints de fila.
+- `forum_topics`: backend, chat_id, topic_id, path, title, estado.
+- `forum_files`: topic_id, message_id, path, name, size, hash, mime_type.
 
-O banco local não armazena a lista completa de arquivos remotos. Essa responsabilidade permanece no Teldrive.
+No Teldrive mode, o banco local não armazena a lista completa de arquivos remotos. No Forum mode, ele precisa armazenar o índice mínimo para reconstruir caminhos e tópicos sem varrer todo o histórico do Telegram a cada operação.
 
 ## Contratos de integração
 
@@ -82,6 +102,16 @@ O banco local não armazena a lista completa de arquivos remotos. Essa responsab
 - consultar tasks;
 - obter estatísticas.
 
+### Telegram Forum adapter
+
+- listar e buscar tópicos;
+- criar, renomear e fechar tópicos;
+- listar documentos por `topic_id`;
+- enviar e baixar mídia por `message_id`;
+- detectar mensagens removidas;
+- normalizar nomes e caminhos;
+- recuperar após falhas sem duplicar uploads.
+
 ### rclone
 
 - `rclone lsf remote:path` para health check;
@@ -94,7 +124,7 @@ O banco local não armazena a lista completa de arquivos remotos. Essa responsab
 
 - bind local por padrão;
 - API key fora do banco, usando Secret Service/libsecret quando disponível;
-- nunca salvar sessão Telegram no TeleVault;
+- armazenar somente a credencial necessária para o backend selecionado;
 - `chmod 600` nos arquivos de configuração;
 - permitir somente diretórios explicitamente selecionados;
 - confirmação para `sync --delete` e desmontagem com processos ativos;
@@ -102,7 +132,16 @@ O banco local não armazena a lista completa de arquivos remotos. Essa responsab
 
 ## Roadmap técnico
 
-### MVP 1 — conexão
+### MVP 1 — Forum mode mínimo
+
+- um supergrupo privado com Fórum;
+- tópicos de primeiro nível como diretórios;
+- upload/download de documentos;
+- catálogo local;
+- mount Linux;
+- protótipo Windows.
+
+### MVP 2 — conexão Teldrive
 
 - dashboard local;
 - perfil Teldrive;
@@ -111,7 +150,7 @@ O banco local não armazena a lista completa de arquivos remotos. Essa responsab
 - backup manual via rclone;
 - histórico local.
 
-### MVP 2 — automação
+### MVP 3 — automação
 
 - schedules;
 - watcher inotify;
@@ -119,7 +158,7 @@ O banco local não armazena a lista completa de arquivos remotos. Essa responsab
 - notificações desktop;
 - empacotamento AppImage/RPM.
 
-### MVP 3 — integração profunda
+### MVP 4 — integração profunda
 
 - tasks/imports do Teldrive;
 - múltiplos perfis;
