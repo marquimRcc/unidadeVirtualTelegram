@@ -1,0 +1,16 @@
+[Unit]
+Description=TeleVault Telegram Forum agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/televault/environment
+ExecStart=%h/.local/bin/televault daemon --token ${TELEVAULT_BOT_TOKEN} --chat-id ${TELEVAULT_CHAT_ID}
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

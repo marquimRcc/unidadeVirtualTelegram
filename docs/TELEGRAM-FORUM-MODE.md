@@ -82,6 +82,9 @@ O usuário ou bot precisa estar no supergrupo e ter permissão para gerenciar t�
 - o mount deve usar cache VFS;
 - a versão inicial deve evitar `sync --delete`;
 - arquivos grandes podem ser divididos pelo cliente em partes, mas o catálogo deve expor um único arquivo lógico.
+- `remote_id` preserva `message_id:file_id` no Bot API, permitindo download e exclusão sem varrer o histórico;
+- toda operação remota usa `operation_id` para retomar uploads sem duplicar mensagens;
+- mudanças remotas são reconciliadas periodicamente e divergências são registradas no catálogo.
 
 ## Implementação recomendada
 

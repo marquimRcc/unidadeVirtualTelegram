@@ -30,7 +30,7 @@ O TeleVault oferece configuração simples, backups, automações e montagem de 
 ┌──────────────▼───────────────┐
 │ Backend selecionado           │
 │ Teldrive API ou Forum API     │
-│ catálogo • PostgreSQL         │
+│ catálogo • SQLite            │
 └──────────────┬───────────────┘
                │ MTProto / Bot API
 ┌──────────────▼───────────────┐
@@ -183,5 +183,5 @@ televault-desktop/
 
 ## Critério de sucesso
 
-Um usuário Linux consegue informar URL e API key, montar `/mnt/televault`, selecionar `~/Documentos`, agendar um backup para `Teldrive:/Backups/Documentos` e acompanhar o histórico sem conhecer PostgreSQL, Telethon ou a configuração interna dos canais Telegram.
+Um usuário Linux consegue informar URL e API key, montar `/mnt/televault`, selecionar `~/Documentos`, agendar um backup para `Teldrive:/Backups/Documentos` e acompanhar o histórico sem conhecer SQLite, Telethon ou a configuração interna dos canais Telegram.
 

@@ -11,12 +11,56 @@ O produto será o TeleVault Desktop, com dois modos:
 
 ## Estado atual
 
-Este commit registra a arquitetura, as decisões de produto e um protótipo navegável. Ainda não há integração real com Telegram, FUSE, WinFsp ou rclone.
+O repositório contém a arquitetura, um protótipo navegável e o núcleo executável do MVP:
+
+- catálogo SQLite local, com WAL e transações;
+- contrato único de backend para montagem e catálogo;
+- fila de operações idempotente e histórico de execuções;
+- adaptadores de Telegram Forum, Teldrive e backend local de testes;
+- reconciliador periódico para adicionar, atualizar ou marcar arquivos removidos;
+- watcher com coalescing e debounce;
+- verificações de capacidades para FUSE/WinFsp/rclone;
+- credenciais fora do banco, em arquivos com permissão `0600`.
+
+Telegram real, FUSE/WinFsp e rclone continuam dependentes de configuração e são isolados dos componentes de domínio.
 
 ## Arquivos
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — arquitetura, componentes, contratos, segurança e roadmap.
 - [`docs/televault-prototype.html`](docs/televault-prototype.html) — protótipo local, sem backend, para explorar a experiência.
+- [`src/televault/`](src/televault/) — núcleo local executável em Python.
+- [`tests/`](tests/) — testes do catálogo, fila, reconciliador e credenciais.
+
+## Executar o núcleo
+
+```bash
+PYTHONPATH=src python3 -m televault demo
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+## Instalar no Regata OS 26
+
+```bash
+chmod +x packaging/regataos-install.sh
+./packaging/regataos-install.sh
+chmod 600 ~/.config/televault/environment
+cat > ~/.config/televault/environment <<'EOF'
+TELEVAULT_BOT_TOKEN=123456789:seu-token
+TELEVAULT_CHAT_ID=-1001234567890
+EOF
+systemctl --user daemon-reload
+systemctl --user enable --now televault.service
+```
+
+Adicione primeiro os tópicos existentes ao catálogo. Use o `topic_id` mostrado pelo
+cliente Telegram ou obtido no `message_thread_id` dos tópicos:
+
+```bash
+televault telegram add-topic /Documentos Documentos --topic-id 42 --chat-id -1001234567890
+televault telegram upload ~/arquivo.pdf /Documentos/arquivo.pdf --chat-id -1001234567890
+televault telegram download /Documentos/arquivo.pdf ~/arquivo-baixado.pdf --chat-id -1001234567890
+televault telegram list
+```
 
 ## Próximo marco técnico
 
