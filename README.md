@@ -11,24 +11,22 @@ O produto será o TeleVault Desktop, com dois modos:
 
 ## Estado atual
 
-O repositório contém a arquitetura, um protótipo navegável e o núcleo executável do MVP:
+O cliente desktop Linux permite entrar numa conta Telegram por telefone e código OTP,
+escolher um supergrupo com Fórum e montar esse drive numa pasta local. O drive expõe
+tópicos como diretórios e documentos de cada tópico como arquivos. A autenticação usa
+MTProto/Telethon; o token de bot não é necessário.
 
-- catálogo SQLite local, com WAL e transações;
-- contrato único de backend para montagem e catálogo;
-- fila de operações idempotente e histórico de execuções;
-- adaptadores de Telegram Forum, Teldrive e backend local de testes;
-- reconciliador periódico para adicionar, atualizar ou marcar arquivos removidos;
-- watcher com coalescing e debounce;
-- verificações de capacidades para FUSE/WinFsp/rclone;
-- credenciais fora do banco, em arquivos com permissão `0600`.
-
-Telegram real, FUSE/WinFsp e rclone continuam dependentes de configuração e são isolados dos componentes de domínio.
+Também estão implementados o catálogo SQLite local, o núcleo de operações, instalação
+por usuário e os adaptadores iniciais para Teldrive e Bot API. O modo Teldrive não faz
+parte do fluxo do cliente desktop ainda.
 
 ## Arquivos
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — arquitetura, componentes, contratos, segurança e roadmap.
 - [`docs/televault-prototype.html`](docs/televault-prototype.html) — protótipo local, sem backend, para explorar a experiência.
 - [`src/televault/`](src/televault/) — núcleo local executável em Python.
+- [`src/televault/desktop.py`](src/televault/desktop.py) — assistente desktop Linux.
+- [`src/televault/fuse_filesystem.py`](src/televault/fuse_filesystem.py) — filesystem FUSE para Fórum Telegram.
 - [`tests/`](tests/) — testes do catálogo, fila, reconciliador e credenciais.
 
 ## Executar o núcleo
@@ -43,35 +41,27 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```bash
 chmod +x packaging/regataos-install.sh
 ./packaging/regataos-install.sh
-chmod 600 ~/.config/televault/environment
-cat > ~/.config/televault/environment <<'EOF'
-TELEVAULT_BOT_TOKEN=123456789:seu-token
-TELEVAULT_CHAT_ID=-1001234567890
-EOF
-systemctl --user daemon-reload
-systemctl --user enable --now televault.service
+televault desktop
 ```
 
-Adicione primeiro os tópicos existentes ao catálogo. Use o `topic_id` mostrado pelo
-cliente Telegram ou obtido no `message_thread_id` dos tópicos:
+Na primeira execução, informe o API ID/hash obtidos em [my.telegram.org](https://my.telegram.org),
+o telefone com código do país e o código enviado pelo Telegram. Se a conta usa senha
+de duas etapas, informe-a na tela. Em seguida escolha o supergrupo de Fórum e uma pasta
+vazia para montar o drive. A pasta é criada se necessário; arquivos existentes não são
+ocultados acidentalmente.
+Para criar tópicos, sua conta precisa ter permissão de gerenciar tópicos no grupo.
 
-```bash
-televault telegram add-topic /Documentos Documentos --topic-id 42 --chat-id -1001234567890
-televault telegram upload ~/arquivo.pdf /Documentos/arquivo.pdf --chat-id -1001234567890
-televault telegram download /Documentos/arquivo.pdf ~/arquivo-baixado.pdf --chat-id -1001234567890
-televault telegram list
-```
+No mount, criar uma pasta na raiz cria um tópico do Fórum; criar/copiar um arquivo para
+uma pasta envia um documento ao tópico; abrir um arquivo baixa e mantém uma cópia no
+cache local; apagar um arquivo apaga a mensagem no Telegram. Renomear arquivos e
+remover tópicos não são suportados pelo MVP. Mantenha o aplicativo aberto enquanto
+usa o mount e use **Desmontar** antes de sair.
 
 ## Próximo marco técnico
 
-Implementar o MVP do modo Telegram Forum:
-
-1. autenticar uma conta Telegram ou bot;
-2. listar tópicos de um supergrupo com Fórum;
-3. expor tópicos como diretórios;
-4. enviar e baixar documentos por tópico;
-5. persistir o catálogo e os caminhos lógicos;
-6. montar no Linux via FUSE e no Windows via WinFsp.
+Próximos marcos: validação com conta real, retomada de uploads interrompidos, ajustes
+de expiração do cache, operações de renomeação/movimentação, integração do catálogo
+SQLite, execução headless e suporte Windows/WinFsp.
 
 ## Decisão importante
 

@@ -78,6 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     daemon.add_argument("--chat-id", required=True)
     daemon.add_argument("--interval", type=int, default=30)
 
+    subcommands.add_parser("desktop", help="Open the Telegram Drive desktop interface")
+
     return parser
 
 
@@ -87,6 +89,11 @@ def expand(path: str) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = build_parser().parse_args(argv)
+
+    if arguments.command == "desktop":
+        from .desktop import main as desktop_main
+
+        return desktop_main()
 
     if arguments.command == "telegram":
         if arguments.telegram_command == "health":

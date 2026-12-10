@@ -5,12 +5,13 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 install_root="$HOME/.local"
 config_root="$HOME/.config/televault"
 systemd_root="$HOME/.config/systemd/user"
+applications_root="$HOME/.local/share/applications"
 
 python3 -m venv "$install_root/share/televault/venv"
 "$install_root/share/televault/venv/bin/pip" install --quiet --upgrade pip
 "$install_root/share/televault/venv/bin/pip" install --quiet "$repo_root"
 
-mkdir -p "$install_root/bin" "$config_root" "$systemd_root"
+mkdir -p "$install_root/bin" "$config_root" "$systemd_root" "$applications_root"
 cat > "$install_root/bin/televault" <<EOF
 #!/usr/bin/env bash
 exec "$install_root/share/televault/venv/bin/televault" "\$@"
@@ -20,10 +21,14 @@ chmod 700 "$install_root/bin/televault"
 touch "$config_root/environment"
 chmod 600 "$config_root/environment"
 install -m 600 "$repo_root/packaging/systemd/televault.service" "$systemd_root/televault.service"
+sed "s|@TELEVAULT_EXEC@|$install_root/bin/televault|" \
+    "$repo_root/packaging/televault.desktop" \
+    > "$applications_root/televault.desktop"
+chmod 644 "$applications_root/televault.desktop"
 
 systemctl --user daemon-reload
 echo "TeleVault installed."
-echo "Configure with:"
-echo "  chmod 600 ~/.config/televault/environment"
-echo "  printf 'TELEVAULT_BOT_TOKEN=<token>\\nTELEVAULT_CHAT_ID=<chat_id>\\n' > ~/.config/televault/environment"
-echo "  systemctl --user enable --now televault.service"
+echo "Launch it from the application menu or run: televault desktop"
+if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then
+    echo "Warning: FUSE is missing. Install the FUSE 3 runtime before mounting a drive." >&2
+fi
