@@ -6,7 +6,7 @@ import threading
 from concurrent.futures import Future
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Coroutine
+from typing import Any, Callable, Coroutine
 
 
 @dataclass(frozen=True)
@@ -243,9 +243,16 @@ class TelegramUserSession:
         topic_id: int,
         source_path: str | Path,
         filename: str | None = None,
+        progress_callback: Callable[[int, int], None] | None = None,
     ) -> int:
         return self._call(
-            self._upload(chat_id, topic_id, str(source_path), filename),
+            self._upload(
+                chat_id,
+                topic_id,
+                str(source_path),
+                filename,
+                progress_callback,
+            ),
             timeout=3600,
         )
 
@@ -255,6 +262,7 @@ class TelegramUserSession:
         topic_id: int,
         source_path: str,
         filename: str | None,
+        progress_callback: Callable[[int, int], None] | None,
     ) -> int:
         from telethon.tl.types import DocumentAttributeFilename
 
@@ -265,6 +273,7 @@ class TelegramUserSession:
             reply_to=topic_id,
             force_document=True,
             attributes=[DocumentAttributeFilename(filename)] if filename else None,
+            progress_callback=progress_callback,
         )
         return message.id
 

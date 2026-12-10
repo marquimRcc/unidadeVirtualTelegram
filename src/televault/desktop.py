@@ -8,6 +8,7 @@ import threading
 import tkinter as tk
 import time
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -48,12 +49,15 @@ class TeleVaultDesktop:
         self.tray: TrayController | None = None
         self.groups: dict[str, ForumGroup] = {}
         self.current_step = 1
+        self.current_view = "setup"
+        self._upload_snapshot_pending = False
         self.authenticated = False
         self.selected_group: ForumGroup | None = None
         self.settings = self._load_settings()
         self._build()
         self.root.after(100, self._drain_events)
         self.root.after(500, self._refresh_service_status)
+        self.root.after(1000, self._poll_upload_dashboard)
         self.root.protocol("WM_DELETE_WINDOW", self._close)
         try:
             self.tray = TrayController(
@@ -110,6 +114,14 @@ class TeleVaultDesktop:
         style.configure("TEntry", padding=(10, 9), fieldbackground=COLORS["white"])
         style.configure("TCombobox", padding=(9, 8), fieldbackground=COLORS["white"])
         style.configure(
+            "Upload.Horizontal.TProgressbar",
+            troughcolor="#e8eaf2",
+            background=COLORS["accent"],
+            bordercolor="#e8eaf2",
+            lightcolor=COLORS["accent"],
+            darkcolor=COLORS["accent"],
+        )
+        style.configure(
             "Primary.TButton",
             font=("Inter", 10, "bold"),
             background=COLORS["accent"],
@@ -150,7 +162,12 @@ class TeleVaultDesktop:
 
         main = tk.Frame(shell, bg=COLORS["canvas"], padx=44, pady=34)
         main.pack(side="left", fill="both", expand=True)
-        ttk.Label(main, text="CONFIGURAÇÃO INICIAL", style="Subtitle.TLabel").pack(anchor="w")
+        self.section_label = ttk.Label(
+            main,
+            text="CONFIGURAÇÃO INICIAL",
+            style="Subtitle.TLabel",
+        )
+        self.section_label.pack(anchor="w")
         self.page_title = ttk.Label(main, text="", style="Title.TLabel")
         self.page_title.pack(anchor="w", pady=(7, 4))
         self.page_subtitle = ttk.Label(main, text="", style="Subtitle.TLabel", wraplength=650)
@@ -161,6 +178,7 @@ class TeleVaultDesktop:
         self._build_account_step()
         self._build_group_step()
         self._build_mount_step()
+        self._build_upload_dashboard()
 
         self.status = tk.StringVar(value="Vamos conectar sua conta Telegram.")
         status_bar = tk.Frame(
@@ -266,6 +284,31 @@ class TeleVaultDesktop:
             )
             hint.pack(anchor="w", pady=(3, 0))
             self.step_rail.append((row, icon, name, hint))
+
+        tk.Label(
+            sidebar,
+            text="ATIVIDADE",
+            bg=COLORS["nav"],
+            fg="#8291aa",
+            font=("Inter", 8, "bold"),
+        ).pack(anchor="w", padx=22, pady=(22, 7))
+        self.uploads_nav_button = tk.Button(
+            sidebar,
+            text="↥  Uploads e sincronização",
+            command=self._show_uploads,
+            bg=COLORS["nav"],
+            fg="#c5cfdf",
+            activebackground=COLORS["nav_active"],
+            activeforeground=COLORS["white"],
+            anchor="w",
+            relief="flat",
+            borderwidth=0,
+            padx=20,
+            pady=11,
+            font=("Inter", 9, "bold"),
+            cursor="hand2",
+        )
+        self.uploads_nav_button.pack(fill="x")
 
         help_box = tk.Frame(sidebar, bg="#24334d", padx=14, pady=13)
         help_box.pack(side="bottom", fill="x", padx=15, pady=17)
@@ -595,8 +638,120 @@ class TeleVaultDesktop:
         )
         self.unmount_button.pack(side="right", padx=(0, 8))
 
+    def _build_upload_dashboard(self) -> None:
+        page = tk.Frame(self.step_host, bg=COLORS["canvas"])
+        self.upload_dashboard = page
+
+        toolbar = ttk.Frame(page)
+        toolbar.pack(fill="x", pady=(0, 12))
+        self.upload_dashboard_status = tk.StringVar(value="Carregando atividade…")
+        ttk.Label(
+            toolbar,
+            textvariable=self.upload_dashboard_status,
+            style="Subtitle.TLabel",
+        ).pack(side="left", fill="x", expand=True)
+        ttk.Button(
+            toolbar,
+            text="Atualizar",
+            style="Secondary.TButton",
+            command=self._request_upload_snapshot,
+        ).pack(side="right")
+        ttk.Button(
+            toolbar,
+            text="Configuração",
+            style="Secondary.TButton",
+            command=lambda: self._show_step(self.current_step),
+        ).pack(side="right", padx=(0, 8))
+
+        current_card = self._card(page)
+        ttk.Label(current_card, text="UPLOAD EM ANDAMENTO", style="Hint.TLabel").pack(anchor="w")
+        self.current_upload_name = tk.StringVar(value="Nenhum arquivo sendo enviado")
+        ttk.Label(
+            current_card,
+            textvariable=self.current_upload_name,
+            style="CardTitle.TLabel",
+        ).pack(anchor="w", pady=(5, 10))
+        self.upload_progressbar = ttk.Progressbar(
+            current_card,
+            mode="determinate",
+            maximum=100,
+            style="Upload.Horizontal.TProgressbar",
+        )
+        self.upload_progressbar.pack(fill="x")
+        self.upload_progress_detail = tk.StringVar(value="Aguardando uploads")
+        ttk.Label(
+            current_card,
+            textvariable=self.upload_progress_detail,
+            style="Hint.TLabel",
+        ).pack(anchor="w", pady=(7, 0))
+
+        ttk.Label(page, text="Na fila e em envio", style="CardTitle.TLabel").pack(
+            anchor="w",
+            pady=(14, 6),
+        )
+        active_frame = ttk.Frame(page)
+        active_frame.pack(fill="both", expand=True)
+        self.active_uploads_tree = ttk.Treeview(
+            active_frame,
+            columns=("file", "state", "progress", "rate", "size"),
+            show="headings",
+            height=4,
+        )
+        for column, heading, width in (
+            ("file", "Arquivo", 225),
+            ("state", "Estado", 115),
+            ("progress", "Progresso", 85),
+            ("rate", "Taxa", 95),
+            ("size", "Tamanho", 85),
+        ):
+            self.active_uploads_tree.heading(column, text=heading)
+            self.active_uploads_tree.column(column, width=width, anchor="w")
+        active_scrollbar = ttk.Scrollbar(
+            active_frame,
+            orient="vertical",
+            command=self.active_uploads_tree.yview,
+        )
+        self.active_uploads_tree.configure(yscrollcommand=active_scrollbar.set)
+        self.active_uploads_tree.pack(side="left", fill="both", expand=True)
+        active_scrollbar.pack(side="right", fill="y")
+
+        ttk.Label(page, text="Sincronizados recentemente", style="CardTitle.TLabel").pack(
+            anchor="w",
+            pady=(13, 6),
+        )
+        history_frame = ttk.Frame(page)
+        history_frame.pack(fill="both", expand=True)
+        self.upload_history_tree = ttk.Treeview(
+            history_frame,
+            columns=("file", "path", "size", "date"),
+            show="headings",
+            height=4,
+        )
+        for column, heading, width in (
+            ("file", "Arquivo", 160),
+            ("path", "Local no drive", 275),
+            ("size", "Tamanho", 85),
+            ("date", "Enviado em", 115),
+        ):
+            self.upload_history_tree.heading(column, text=heading)
+            self.upload_history_tree.column(column, width=width, anchor="w")
+        history_scrollbar = ttk.Scrollbar(
+            history_frame,
+            orient="vertical",
+            command=self.upload_history_tree.yview,
+        )
+        self.upload_history_tree.configure(yscrollcommand=history_scrollbar.set)
+        self.upload_history_tree.pack(side="left", fill="both", expand=True)
+        history_scrollbar.pack(side="right", fill="y")
+
     def _show_step(self, step: int) -> None:
         self.current_step = step
+        self.current_view = "setup"
+        self.section_label.configure(text="CONFIGURAÇÃO INICIAL")
+        self.uploads_nav_button.configure(
+            bg=COLORS["nav"],
+            fg="#c5cfdf",
+        )
         titles = {
             1: (
                 "Conecte sua conta",
@@ -616,8 +771,25 @@ class TeleVaultDesktop:
         self.page_subtitle.configure(text=subtitle)
         for frame in self.step_frames.values():
             frame.pack_forget()
+        self.upload_dashboard.pack_forget()
         self.step_frames[step].pack(fill="both", expand=True)
         self._update_step_rail()
+
+    def _show_uploads(self) -> None:
+        self.current_view = "uploads"
+        self.section_label.configure(text="ATIVIDADE DO DRIVE")
+        self.page_title.configure(text="Uploads e sincronização")
+        self.page_subtitle.configure(
+            text="Acompanhe os arquivos na fila, o envio em tempo real e os itens sincronizados."
+        )
+        for frame in self.step_frames.values():
+            frame.pack_forget()
+        self.upload_dashboard.pack(fill="both", expand=True)
+        self.uploads_nav_button.configure(
+            bg=COLORS["nav_active"],
+            fg=COLORS["white"],
+        )
+        self._request_upload_snapshot()
 
     def _update_step_rail(self) -> None:
         for index, (row, icon, name, hint) in enumerate(self.step_rail, start=1):
@@ -1005,6 +1177,140 @@ class TeleVaultDesktop:
                 self.status.set("Drive desmontado.")
         self.root.after(3000, self._refresh_service_status)
 
+    def _poll_upload_dashboard(self) -> None:
+        if self.current_view == "uploads":
+            self._request_upload_snapshot()
+        self.root.after(1000, self._poll_upload_dashboard)
+
+    def _request_upload_snapshot(self) -> None:
+        if self._upload_snapshot_pending:
+            return
+        self._upload_snapshot_pending = True
+
+        def fetch() -> None:
+            try:
+                response = send_control_request(
+                    CONTROL_SOCKET,
+                    "uploads",
+                    timeout=5,
+                )
+                if not response.get("ok"):
+                    raise RuntimeError(response.get("error", "Não foi possível ler a fila"))
+                self._events.put(("upload_snapshot", response, None))
+            except Exception as error:
+                self._events.put(("upload_snapshot", None, error))
+
+        threading.Thread(
+            target=fetch,
+            name="televault-upload-dashboard",
+            daemon=True,
+        ).start()
+
+    @staticmethod
+    def _format_size(size: int | float) -> str:
+        value = float(size)
+        for unit in ("B", "KB", "MB", "GB", "TB"):
+            if value < 1000 or unit == "TB":
+                return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+            value /= 1000
+        return f"{value:.1f} TB"
+
+    def _render_upload_dashboard(self, data: dict | None, error: Exception | None) -> None:
+        if error is not None:
+            self.upload_dashboard_status.set(
+                f"Serviço indisponível: {type(error).__name__}: {error}"
+            )
+            return
+        if data is None:
+            return
+
+        jobs = data.get("jobs", [])
+        history = data.get("history", [])
+        progress = data.get("progress")
+        for item in self.active_uploads_tree.get_children():
+            self.active_uploads_tree.delete(item)
+        for job in jobs:
+            state = job["state"]
+            state_label = {
+                "writing": "Gravando local",
+                "staged": "Aguardando arquivo",
+                "pending": "Na fila",
+                "uploading": "Enviando",
+                "failed": "Falhou",
+            }.get(state, state)
+            job_progress = ""
+            rate_label = ""
+            if progress and progress.get("job_id") == job["job_id"]:
+                total = int(progress.get("total_bytes") or job["size_bytes"])
+                sent = int(progress.get("bytes_sent") or 0)
+                percentage = min(100.0, sent * 100 / total) if total else 0
+                job_progress = f"{percentage:.1f}%"
+                rate_label = f"{self._format_size(progress.get('bytes_per_second', 0))}/s"
+                if total:
+                    state_label = f"Enviando · {self._format_size(sent)}"
+            elif state == "failed" and job.get("error"):
+                state_label = f"Falhou: {job['error'][:48]}"
+            self.active_uploads_tree.insert(
+                "",
+                "end",
+                iid=job["job_id"],
+                values=(
+                    job["mount_path"],
+                    state_label,
+                    job_progress,
+                    rate_label,
+                    self._format_size(job["size_bytes"]),
+                ),
+            )
+
+        for item in self.upload_history_tree.get_children():
+            self.upload_history_tree.delete(item)
+        for uploaded in history:
+            uploaded_at = datetime.fromtimestamp(
+                float(uploaded["uploaded_at"])
+            ).strftime("%d/%m/%Y %H:%M:%S")
+            self.upload_history_tree.insert(
+                "",
+                "end",
+                iid=uploaded["job_id"],
+                values=(
+                    uploaded["filename"],
+                    uploaded["mount_path"],
+                    self._format_size(uploaded["size_bytes"]),
+                    uploaded_at,
+                ),
+            )
+
+        if progress:
+            sent = int(progress.get("bytes_sent") or 0)
+            total = int(progress.get("total_bytes") or 0)
+            percentage = min(100.0, sent * 100 / total) if total else 0
+            rate = self._format_size(progress.get("bytes_per_second", 0))
+            self.current_upload_name.set(
+                f"{progress.get('filename', 'Arquivo')} — {progress.get('mount_path', '')}"
+            )
+            self.upload_progressbar.configure(value=percentage)
+            self.upload_progress_detail.set(
+                f"{percentage:.1f}% · {self._format_size(sent)} / "
+                f"{self._format_size(total)} · {rate}/s"
+            )
+        else:
+            self.current_upload_name.set("Nenhum arquivo sendo enviado")
+            self.upload_progressbar.configure(value=0)
+            if data.get("paused"):
+                detail = "Uploads pausados"
+            elif jobs:
+                detail = "Aguardando o próximo arquivo da fila"
+            else:
+                detail = "Fila vazia"
+            self.upload_progress_detail.set(detail)
+
+        uploaded_count = len(history)
+        self.upload_dashboard_status.set(
+            f"Atualizado às {datetime.now().strftime('%H:%M:%S')} · "
+            f"{len(jobs)} na fila/em envio · {uploaded_count} sincronizados recentes"
+        )
+
     def _tray_feedback(self, message: str) -> None:
         self.status.set(message)
 
@@ -1085,6 +1391,10 @@ class TeleVaultDesktop:
                 elif self.groups:
                     self.group_combo.current(0)
                 self._on_group_selected()
+            elif event[0] == "upload_snapshot":
+                _, data, error = event
+                self._upload_snapshot_pending = False
+                self._render_upload_dashboard(data, error)
             elif event[0] == "result":
                 _, result, error = event
                 mounted = self.drive_mounted

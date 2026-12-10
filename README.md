@@ -85,13 +85,16 @@ cancela o upload; apagar um arquivo enviado remove a mensagem no Telegram.
 O ícone do systray permite abrir a janela, montar/desmontar o drive, sincronizar agora,
 pausar/retomar uploads e parar o serviço. Fechar a janela a oculta no systray; sair do
 systray não desmonta nem interrompe o serviço. A pasta montada e os uploads continuam
-ativos sem a janela principal.
+ativos sem a janela principal. A aba **Uploads e sincronização** mostra arquivos na fila,
+envios ativos com percentual e taxa em tempo real, falhas e os 50 envios concluídos mais
+recentes. O status também pode ser consultado no terminal com
+`televault service-control uploads`.
 
 ## Próximo marco técnico
 
-Próximos marcos: validação com conta real, melhorar visibilidade do progresso/falhas da
-fila, ajustes de expiração do cache, integração do catálogo SQLite, suporte a mais
-operações de movimentação e suporte Windows/WinFsp.
+Próximos marcos: validação com conta real, notificações e retry/cancelamento individual,
+ajustes de expiração do cache, integração do catálogo SQLite, suporte a mais operações de
+movimentação e suporte Windows/WinFsp.
 
 ## Decisão importante
 

@@ -74,9 +74,29 @@ class UploadQueue:
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS upload_history (
+                    job_id TEXT PRIMARY KEY,
+                    chat_id INTEGER NOT NULL,
+                    topic_id INTEGER NOT NULL,
+                    mount_path TEXT NOT NULL,
+                    filename TEXT NOT NULL,
+                    size_bytes INTEGER NOT NULL,
+                    message_id INTEGER NOT NULL,
+                    uploaded_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS upload_history_time_idx
+                    ON upload_history(uploaded_at DESC);
                 INSERT OR IGNORE INTO upload_settings(key, value)
                     VALUES ('paused', '0');
                 """
+            )
+            connection.execute(
+                "INSERT OR IGNORE INTO upload_history "
+                "(job_id, chat_id, topic_id, mount_path, filename, size_bytes, "
+                "message_id, uploaded_at) "
+                "SELECT job_id, chat_id, topic_id, mount_path, filename, size_bytes, "
+                "COALESCE(message_id, 0), updated_at FROM upload_jobs "
+                "WHERE state='uploaded'"
             )
         os.chmod(self.database, 0o600)
         self.recover_interrupted()
@@ -239,12 +259,57 @@ class UploadQueue:
         return self._from_row(claimed)
 
     def mark_uploaded(self, job_id: str, message_id: int) -> None:
+        uploaded_at = time.time()
         with self._lock, self._connection() as connection:
+            row = connection.execute(
+                "SELECT chat_id, topic_id, mount_path, filename, size_bytes "
+                "FROM upload_jobs WHERE job_id=? AND state='uploading'",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                return
             connection.execute(
                 "UPDATE upload_jobs SET state='uploaded', message_id=?, error=NULL, "
                 "updated_at=? WHERE job_id=? AND state='uploading'",
-                (message_id, time.time(), job_id),
+                (message_id, uploaded_at, job_id),
             )
+            connection.execute(
+                "INSERT OR REPLACE INTO upload_history "
+                "(job_id, chat_id, topic_id, mount_path, filename, size_bytes, "
+                "message_id, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    job_id,
+                    row["chat_id"],
+                    row["topic_id"],
+                    row["mount_path"],
+                    row["filename"],
+                    row["size_bytes"],
+                    message_id,
+                    uploaded_at,
+                ),
+            )
+
+    def dashboard_jobs(self, limit: int = 100) -> list[dict]:
+        with self._lock, self._connection() as connection:
+            rows = connection.execute(
+                "SELECT job_id, mount_path, filename, size_bytes, state, attempts, "
+                "next_attempt_at, error, updated_at FROM upload_jobs "
+                "WHERE state!='uploaded' "
+                "ORDER BY CASE state WHEN 'uploading' THEN 0 WHEN 'writing' THEN 1 "
+                "WHEN 'pending' THEN 2 WHEN 'staged' THEN 3 ELSE 4 END, created_at "
+                "LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def recent_uploads(self, limit: int = 50) -> list[dict]:
+        with self._lock, self._connection() as connection:
+            rows = connection.execute(
+                "SELECT job_id, mount_path, filename, size_bytes, message_id, uploaded_at "
+                "FROM upload_history ORDER BY uploaded_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
 
     def mark_failed(self, job_id: str, error: str, max_attempts: int = 8) -> None:
         with self._lock, self._connection() as connection:

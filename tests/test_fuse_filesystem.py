@@ -1,4 +1,5 @@
 import os
+import threading
 import tempfile
 import time
 import unittest
@@ -32,10 +33,13 @@ class FakeTelegramSession:
     def download_to(self, chat_id, message_id, destination):
         Path(destination).write_bytes(self.document)
 
-    def upload(self, chat_id, topic_id, source_path, filename):
+    def upload(self, chat_id, topic_id, source_path, filename, progress_callback=None):
         if self.fail_upload:
             raise OSError("network unavailable")
-        self.uploads.append((chat_id, topic_id, filename, Path(source_path).read_bytes()))
+        content = Path(source_path).read_bytes()
+        if progress_callback:
+            progress_callback(len(content), len(content))
+        self.uploads.append((chat_id, topic_id, filename, content))
         return 101
 
     def delete(self, chat_id, message_id):
@@ -202,6 +206,44 @@ class TelegramFilesystemTest(unittest.TestCase):
             [(-1001, 42, "queued.txt", b"queued data")],
         )
         self.assertTrue(Path(job.local_path).exists())
+
+    def test_worker_reports_live_upload_progress_and_speed(self):
+        class ProgressSession:
+            def __init__(self):
+                self.started = threading.Event()
+                self.progressed = threading.Event()
+                self.finish = threading.Event()
+
+            def upload(self, chat_id, topic_id, source_path, filename, progress_callback=None):
+                progress_callback(100, 1000)
+                self.started.set()
+                time.sleep(0.3)
+                progress_callback(700, 1000)
+                self.progressed.set()
+                self.finish.wait(2)
+                return 102
+
+        session = ProgressSession()
+        job = self.filesystem.upload_queue.create_job(
+            -1001,
+            42,
+            "/Documents/progress.bin",
+            "progress.bin",
+        )
+        Path(job.local_path).write_bytes(b"x" * 1000)
+        self.filesystem.upload_queue.finish_write(job.job_id, 1000)
+        worker = UploadWorker(self.filesystem.upload_queue, session)
+        worker.start()
+        try:
+            self.assertTrue(session.started.wait(1))
+            self.assertTrue(session.progressed.wait(1))
+            progress = worker.progress_snapshot()
+            self.assertEqual(progress["bytes_sent"], 700)
+            self.assertEqual(progress["total_bytes"], 1000)
+            self.assertGreater(progress["bytes_per_second"], 0)
+        finally:
+            session.finish.set()
+            worker.stop()
 
     def test_failed_upload_preserves_the_local_staged_data(self):
         self.session.fail_upload = True

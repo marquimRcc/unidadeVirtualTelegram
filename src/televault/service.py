@@ -247,6 +247,16 @@ class BackgroundService:
         if command == "sync_now":
             retried = self._ensure_worker().sync_now()
             return {"ok": True, "retried": retried}
+        if command == "uploads":
+            queue = self._ensure_queue()
+            progress = self._worker.progress_snapshot() if self._worker else None
+            return {
+                "ok": True,
+                "jobs": queue.dashboard_jobs(),
+                "history": queue.recent_uploads(),
+                "progress": progress,
+                "paused": queue.is_paused(),
+            }
         if command == "groups":
             groups = self._ensure_session().group_candidates()
             return {

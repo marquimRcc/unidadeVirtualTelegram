@@ -83,7 +83,16 @@ def build_parser() -> argparse.ArgumentParser:
     control = subcommands.add_parser("service-control", help="Control the persistent drive service")
     control.add_argument(
         "action",
-        choices=("status", "mount", "unmount", "pause", "resume", "sync_now", "shutdown"),
+        choices=(
+            "status",
+            "uploads",
+            "mount",
+            "unmount",
+            "pause",
+            "resume",
+            "sync_now",
+            "shutdown",
+        ),
     )
 
     subcommands.add_parser("desktop", help="Open the Telegram Drive desktop interface")

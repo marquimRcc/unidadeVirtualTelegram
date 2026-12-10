@@ -90,6 +90,31 @@ class UploadQueueTest(unittest.TestCase):
         self.assertFalse(self.queue.cancel(job.job_id))
         self.assertTrue(Path(job.local_path).exists())
 
+    def test_completed_upload_remains_in_history_after_spool_cleanup(self):
+        job = self.create_pending_job()
+        self.queue.claim_next()
+        self.queue.mark_uploaded(job.job_id, 101)
+
+        self.queue.forget_uploaded(job.job_id)
+
+        history = self.queue.recent_uploads()
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["filename"], "report.txt")
+        self.assertEqual(history[0]["message_id"], 101)
+        self.assertFalse(Path(job.local_path).exists())
+        reopened = UploadQueue(self.database, self.spool)
+        self.assertEqual(reopened.recent_uploads()[0]["job_id"], job.job_id)
+
+    def test_dashboard_exposes_jobs_waiting_to_upload(self):
+        job = self.create_pending_job()
+
+        dashboard_jobs = self.queue.dashboard_jobs()
+
+        self.assertEqual(len(dashboard_jobs), 1)
+        self.assertEqual(dashboard_jobs[0]["job_id"], job.job_id)
+        self.assertEqual(dashboard_jobs[0]["state"], "pending")
+        self.assertEqual(dashboard_jobs[0]["mount_path"], job.mount_path)
+
 
 if __name__ == "__main__":
     unittest.main()

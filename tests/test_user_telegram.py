@@ -35,6 +35,18 @@ class FakeTopicClient:
         return self.response
 
 
+class FakeUploadClient:
+    def __init__(self):
+        self.options = None
+
+    async def get_entity(self, chat_id):
+        return chat_id
+
+    async def send_file(self, entity, source_path, **options):
+        self.options = options
+        return SimpleNamespace(id=77)
+
+
 class TelegramForumRequestsTest(unittest.TestCase):
     def test_topics_are_requested_with_current_telethon_api(self):
         client = FakeTopicClient(SimpleNamespace(topics=[]))
@@ -61,6 +73,19 @@ class TelegramForumRequestsTest(unittest.TestCase):
         )
         self.assertEqual(type(client.request).__name__, "CreateForumTopicRequest")
         self.assertEqual(client.request.peer, 123)
+
+    def test_upload_forwards_progress_callback_to_telethon(self):
+        callback = lambda current, total: None
+        client = FakeUploadClient()
+        session = object.__new__(TelegramUserSession)
+        session._client = client
+
+        message_id = asyncio.run(
+            session._upload(123, 42, "/tmp/upload.bin", "upload.bin", callback)
+        )
+
+        self.assertEqual(message_id, 77)
+        self.assertIs(client.options["progress_callback"], callback)
 
 
 if __name__ == "__main__":

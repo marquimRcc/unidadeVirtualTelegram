@@ -55,9 +55,11 @@ e o adaptador rclone permanecem objetivos de arquitetura, não fazem parte deste
 2. O FUSE grava arquivos novos no spool local, sem fazer chamadas de rede nos callbacks de cópia.
 3. Ao fechar o arquivo, a fila SQLite marca o job como pendente; nomes temporários `.part` só são enviados depois da renomeação final.
 4. Um worker separado envia jobs em série, com retry/backoff; a cópia permanece disponível localmente enquanto aguarda e durante falhas.
-5. Após confirmar o upload e observar a mensagem remota, o serviço remove a cópia de staging. O cache de downloads é separado do spool.
-6. Pausa, retomada, retry manual e status são controlados pelo systray ou por um socket Unix local com permissões restritas.
-7. Telegram não oferece sub-tópicos; subpastas permanecem fora do escopo atual.
+5. O callback de progresso do Telethon atualiza bytes enviados e taxa de transferência em memória; a interface consulta esses dados pelo socket Unix local.
+6. O dashboard lista a fila ativa, falhas e os 50 envios concluídos mais recentes. O histórico persiste sem manter os bytes locais.
+7. Após confirmar o upload e observar a mensagem remota, o serviço remove a cópia de staging. O cache de downloads é separado do spool.
+8. Pausa, retomada, retry manual e status são controlados pelo systray ou por um socket Unix local com permissões restritas.
+9. Telegram não oferece sub-tópicos; subpastas permanecem fora do escopo atual.
 
 O canal comum não deve ser tratado como filesystem. Para mapeamento visual de pastas, o alvo é um supergrupo privado com Fórum e o usuário/bot precisa de `manage_topics`.
 
