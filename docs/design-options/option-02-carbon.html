@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TeleVault — Carbon Control</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#0d1117;color:#e6edf3;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0}.app{min-height:100vh;display:grid;grid-template-columns:235px minmax(0,1fr)}
+    aside{border-right:1px solid #242d38;background:#111720;padding:23px 15px;display:flex;flex-direction:column}
+    .brand{display:flex;align-items:center;gap:11px;padding:0 7px 30px;font-weight:750}.logo{width:36px;height:36px;background:#a3e635;color:#17220d;border-radius:10px;display:grid;place-items:center;font-weight:900}.brand small{display:block;color:#8995a4;font-size:10px;font-weight:500;margin-top:3px}
+    .section{font-size:10px;color:#748092;text-transform:uppercase;letter-spacing:.14em;padding:0 10px 8px}
+    nav{display:grid;gap:4px}nav a{color:#aab5c2;text-decoration:none;padding:11px;border-radius:8px;font-size:12px;display:flex;align-items:center;gap:11px}
+    nav a.active{background:#242d38;color:#eaffca;box-shadow:inset 2px 0 #a3e635}nav b{font-weight:500;color:#8190a0}
+    .account{margin-top:auto;border-top:1px solid #242d38;padding:16px 8px 0;display:flex;align-items:center;gap:10px;font-size:12px}.avatar{width:31px;height:31px;border-radius:8px;background:#273343;display:grid;place-items:center;color:#a3e635}.account small{display:block;color:#8290a0;margin-top:4px}
+    main{padding:30px clamp(18px,4vw,48px);max-width:1450px;width:100%;margin:auto}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:25px}.crumb{font-size:11px;color:#788595}.title{font-size:26px;letter-spacing:-.04em;margin:8px 0 4px}.subtitle{font-size:12px;color:#8b98a7}
+    button{font:inherit;border:1px solid #333e4b;background:#151c25;color:#dfe7ef;border-radius:8px;padding:9px 13px}.primary{background:#a3e635;border-color:#a3e635;color:#16210d;font-weight:750}
+    .status-strip{display:flex;align-items:center;gap:10px;padding:12px 15px;border:1px solid #344628;background:#192214;border-radius:10px;color:#c9f49c;font-size:12px;margin-bottom:16px}
+    .pulse{width:8px;height:8px;background:#a3e635;border-radius:50%;box-shadow:0 0 0 4px #a3e63520}
+    .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.card{background:#141b24;border:1px solid #27313d;border-radius:11px;padding:17px}
+    .stat-label{font-size:11px;color:#8d9aa8}.stat{font-size:23px;letter-spacing:-.03em;font-weight:700;margin:11px 0 3px}.meta{font-size:10px;color:#778594}.good{color:#a3e635}
+    .columns{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.75fr);gap:13px;margin-top:14px}
+    .cardhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.cardhead h2{font-size:13px;margin:0}.cardhead a{font-size:10px;color:#a3e635;text-decoration:none}
+    .drive{display:flex;justify-content:space-between;align-items:center;padding:13px;background:#10161e;border:1px solid #293540;border-radius:9px}
+    .drive b{font-size:12px}.drive small{display:block;font-size:10px;color:#8794a2;margin-top:4px}.pill{font-size:10px;color:#c9f49c;border:1px solid #40532e;background:#202b19;padding:5px 8px;border-radius:99px}
+    .bar{height:5px;background:#28323e;border-radius:6px;margin-top:15px}.bar i{display:block;width:42%;height:100%;background:#a3e635;border-radius:6px}
+    table{width:100%;border-collapse:collapse;font-size:11px;margin-top:21px}th{text-align:left;color:#768493;font-size:9px;letter-spacing:.07em;padding:0 8px 10px}td{padding:11px 8px;border-top:1px solid #252e39;color:#aeb9c4}.name{color:#e1e8ef;font-weight:600}.name span{display:block;color:#748292;font-size:10px;font-weight:400;margin-top:3px}
+    .activity{display:grid;gap:0}.event{display:grid;grid-template-columns:25px 1fr;padding:12px 0;border-bottom:1px solid #252e39;font-size:11px}.event:last-child{border-bottom:0}.eventicon{width:19px;height:19px;border-radius:6px;background:#27351d;color:#a3e635;display:grid;place-items:center}.event p{margin:1px 0;color:#dce4ec}.event small{display:block;color:#788694;margin-top:4px}
+    @media(max-width:980px){.cards{grid-template-columns:repeat(2,1fr)}.columns{grid-template-columns:1fr}}
+    @media(max-width:650px){.app{grid-template-columns:1fr}aside{padding:12px}.brand{padding:0 5px 10px}.section,.account{display:none}nav{display:flex;overflow:auto}nav a{white-space:nowrap;padding:9px}.top{align-items:flex-start;flex-direction:column}.cards{grid-template-columns:1fr 1fr}main{padding:20px 14px}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div class="brand"><div class="logo">TV</div><div>TeleVault<small>STORAGE CONSOLE</small></div></div>
+      <div class="section">Workspace</div><nav><a class="active" href="#"><b>▦</b>Visão geral</a><a href="#"><b>▤</b>Arquivos</a><a href="#"><b>↥</b>Backups</a><a href="#"><b>⌁</b>Unidades</a></nav>
+      <div class="section" style="margin-top:27px">Sistema</div><nav><a href="#"><b>⚙</b>Configurações</a><a href="#"><b>◷</b>Registros</a></nav>
+      <div class="account"><div class="avatar">M</div><div>Marcos<small>Conta pessoal</small></div></div>
+    </aside>
+    <main>
+      <header class="top"><div><div class="crumb"><a href="index.html" style="color:inherit;text-decoration:none">← Todas as opções</a> / WORKSPACE / VISÃO GERAL</div><h1 class="title">Console de armazenamento</h1><div class="subtitle">Seu drive Telegram está saudável. Tudo funcionando.</div></div><button class="primary">＋ Enviar arquivo</button></header>
+      <div class="status-strip"><i class="pulse"></i><b>Drive montado</b><span>em /home/marcos/TelegramDrive</span><span style="margin-left:auto">Latência 84 ms</span></div>
+      <section class="cards">
+        <article class="card"><div class="stat-label">Cache utilizado</div><div class="stat">18,4 GB</div><div class="meta">42% do cache local</div></article>
+        <article class="card"><div class="stat-label">Arquivos indexados</div><div class="stat">1.284</div><div class="meta">em 8 tópicos</div></article>
+        <article class="card"><div class="stat-label">Último backup</div><div class="stat">há 12 min</div><div class="meta good">✓ concluído</div></article>
+        <article class="card"><div class="stat-label">Fila</div><div class="stat">0 tarefas</div><div class="meta">Nada aguardando</div></article>
+      </section>
+      <section class="columns">
+        <article class="card"><div class="cardhead"><h2>Armazenamento conectado</h2><a href="#">GERENCIAR</a></div>
+          <div class="drive"><div><b>Fórum pessoal</b><small>Supergrupo privado · Telegram MTProto</small></div><span class="pill">ONLINE</span></div>
+          <div class="bar"><i></i></div>
+          <table><thead><tr><th>ARQUIVO</th><th>TÓPICO</th><th>TAMANHO</th><th>STATUS</th></tr></thead><tbody>
+            <tr><td class="name">notas-versao.pdf<span>Hoje, 10:34</span></td><td>Projetos</td><td>2,4 MB</td><td class="good">Sincronizado</td></tr>
+            <tr><td class="name">fotos-familia.zip<span>Ontem</span></td><td>Fotos</td><td>840 MB</td><td class="good">Sincronizado</td></tr>
+            <tr><td class="name">orcamento-2026.xlsx<span>08 dez</span></td><td>Documentos</td><td>180 KB</td><td class="good">Sincronizado</td></tr>
+          </tbody></table>
+        </article>
+        <article class="card"><div class="cardhead"><h2>Operações recentes</h2><a href="#">VER REGISTROS</a></div><div class="activity">
+          <div class="event"><div class="eventicon">✓</div><div><p>Backup concluído</p><small>Documentos · 243 arquivos · há 12 min</small></div></div>
+          <div class="event"><div class="eventicon">↑</div><div><p>Envio concluído</p><small>notas-versao.pdf · há 32 min</small></div></div>
+          <div class="event"><div class="eventicon">⌁</div><div><p>Unidade montada</p><small>/home/marcos/TelegramDrive · 08:42</small></div></div>
+        </div></article>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

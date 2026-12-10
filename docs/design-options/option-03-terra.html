@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TeleVault — Paper & Terra</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3eee6;color:#30251f;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0}.app{min-height:100vh;display:grid;grid-template-columns:245px minmax(0,1fr)}
+    aside{background:#4b352a;color:#ede2d7;padding:24px 17px;display:flex;flex-direction:column}
+    .brand{display:flex;align-items:center;gap:11px;padding:0 5px 33px;font-weight:750;font-size:16px}.logo{width:38px;height:38px;border-radius:50% 50% 50% 12px;background:#e7a36f;color:#3c2920;display:grid;place-items:center;font-weight:900}.brand small{display:block;font-size:10px;color:#c6a994;font-weight:500;margin-top:2px}
+    .navtitle{font-size:10px;color:#bd9d87;text-transform:uppercase;letter-spacing:.15em;padding:0 9px 9px}
+    nav{display:grid;gap:5px}nav a{display:flex;align-items:center;gap:12px;color:#e1d0c3;text-decoration:none;font-size:12px;padding:11px 10px;border-radius:9px}
+    nav a.active{background:#674b3c;color:#fff4e8}nav span{width:16px;color:#e6aa7c}
+    .storage-note{margin-top:auto;padding:14px;border:1px solid #755744;background:#563d30;border-radius:12px;font-size:11px;color:#f1ddcc}.storage-note small{display:block;color:#c8ab95;margin-top:5px}
+    main{padding:33px clamp(20px,4vw,56px);max-width:1480px;width:100%;margin:auto}
+    .top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:25px}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:#a56c4c}
+    h1{font-family:Georgia,"Times New Roman",serif;font-size:39px;font-weight:500;letter-spacing:-.045em;margin:8px 0 6px}.subtitle{color:#806f62;font-size:13px}
+    button{font:inherit;border:0;border-radius:8px;padding:11px 15px;cursor:pointer}.primary{background:#b86945;color:#fffaf4;font-weight:700}.secondary{background:#e8ddd0;color:#674834}
+    .banner{padding:18px 20px;background:#e7d8c8;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:15px}
+    .banner b{font-family:Georgia,serif;font-size:17px;font-weight:500}.banner p{margin:5px 0 0;color:#7a6252;font-size:11px}.connected{font-size:10px;background:#f9f1e8;color:#55734a;padding:7px 10px;border-radius:99px;white-space:nowrap}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.card{background:#fcf9f4;border:1px solid #e8ded3;border-radius:14px;padding:19px}
+    .stat-label{font-size:11px;color:#8e7c6d}.stat{font-size:26px;font-family:Georgia,serif;margin:9px 0 4px}.meta{font-size:10px;color:#967f6d}.green{color:#628055}
+    .lower{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(270px,.8fr);gap:15px;margin-top:15px}
+    .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.head h2{font-family:Georgia,serif;font-size:17px;font-weight:500;margin:0}.head a{font-size:10px;color:#a56c4c;text-decoration:none}
+    .folder-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+    .folder{display:flex;align-items:center;gap:11px;padding:12px;background:#f7f1e9;border:1px solid #eee4d8;border-radius:10px}.folder-icon{width:33px;height:33px;background:#ead4c0;border-radius:10px;display:grid;place-items:center;color:#9e6142}
+    .folder b{font-size:12px}.folder small{display:block;color:#907c6a;margin-top:4px;font-size:10px}
+    .recent{display:grid}.row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #eee5db;font-size:11px}.row:last-child{border:0}.row b{font-weight:600}.row small{color:#998777}
+    .activity-card{background:#563d30;color:#f7e9dc;border-radius:14px;padding:19px}.activity-card .head h2{color:#fff3e7}.activity-card .head a{color:#e7a36f}
+    .event{display:flex;gap:10px;padding:11px 0;border-top:1px solid #745644;font-size:11px}.event i{color:#e7a36f;font-style:normal}.event small{display:block;color:#c6a994;margin-top:4px}
+    @media(max-width:1000px){.lower{grid-template-columns:1fr}}
+    @media(max-width:650px){.app{grid-template-columns:1fr}aside{padding:12px;gap:10px}.brand{padding:0 5px 10px}.navtitle,.storage-note{display:none}nav{display:flex;overflow:auto}nav a{white-space:nowrap;padding:9px}main{padding:22px 14px}.top{align-items:flex-start;flex-direction:column}h1{font-size:32px}.stats{grid-template-columns:1fr 1fr}.folder-grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div class="brand"><div class="logo">t</div><div>TeleVault<small>ARQUIVOS COM CALMA</small></div></div>
+      <div class="navtitle">Biblioteca</div><nav><a class="active" href="#"><span>⌂</span>Início</a><a href="#"><span>▧</span>Meus arquivos</a><a href="#"><span>↥</span>Rotinas de backup</a><a href="#"><span>◉</span>Conexões</a></nav>
+      <div class="navtitle" style="margin-top:28px">Conta</div><nav><a href="#"><span>⚙</span>Preferências</a><a href="#"><span>?</span>Suporte</a></nav>
+      <div class="storage-note">Seu espaço está protegido<small>Última verificação · agora</small></div>
+    </aside>
+    <main>
+      <header class="top"><div><div class="eyebrow"><a href="index.html" style="color:inherit;text-decoration:none">← Todas as opções</a> · Quarta-feira, 10 de dezembro</div><h1>Seu espaço, em ordem.</h1><div class="subtitle">Tudo o que importa, guardado com cuidado.</div></div><button class="primary">＋ Enviar arquivo</button></header>
+      <section class="banner"><div><b>Telegram · Arquivo da família</b><p>Supergrupo privado · sincronizado há poucos segundos</p></div><span class="connected">● Conectado</span></section>
+      <section class="stats">
+        <article class="card"><div class="stat-label">Armazenamento usado</div><div class="stat">18,4 GB</div><div class="meta">na sua biblioteca</div></article>
+        <article class="card"><div class="stat-label">Arquivos guardados</div><div class="stat">1.284</div><div class="meta">organizados em 8 pastas</div></article>
+        <article class="card"><div class="stat-label">Último cuidado</div><div class="stat green">Tudo certo</div><div class="meta">backup há 12 minutos</div></article>
+      </section>
+      <section class="lower">
+        <article class="card"><div class="head"><h2>Pastas do seu espaço</h2><a href="#">ABRIR BIBLIOTECA →</a></div>
+          <div class="folder-grid">
+            <div class="folder"><div class="folder-icon">▣</div><div><b>Documentos</b><small>243 itens · 2,1 GB</small></div></div>
+            <div class="folder"><div class="folder-icon">▧</div><div><b>Fotografias</b><small>816 itens · 12,8 GB</small></div></div>
+            <div class="folder"><div class="folder-icon">⌘</div><div><b>Projetos</b><small>147 itens · 2,2 GB</small></div></div>
+            <div class="folder"><div class="folder-icon">◷</div><div><b>Arquivo</b><small>78 itens · 1,3 GB</small></div></div>
+          </div>
+          <div class="head" style="margin:22px 0 4px"><h2>Chegaram agora</h2><a href="#">VER TODOS</a></div>
+          <div class="recent"><div class="row"><b>Receita de bolo.pdf <small> · Documentos</small></b><small>há 8 min</small></div><div class="row"><b>Fim-de-semana.zip <small> · Fotografias</small></b><small>ontem</small></div></div>
+        </article>
+        <article class="activity-card"><div class="head"><h2>Pequenas atualizações</h2><a href="#">HISTÓRICO</a></div>
+          <div class="event"><i>✓</i><div>Backup de Documentos concluído<small>243 arquivos · há 12 min</small></div></div>
+          <div class="event"><i>↑</i><div>Arquivo guardado: Receita de bolo.pdf<small>há 32 min</small></div></div>
+          <div class="event"><i>⌂</i><div>Drive pronto em ~/TelegramDrive<small>hoje, 08:42</small></div></div>
+        </article>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

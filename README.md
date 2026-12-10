@@ -24,12 +24,15 @@ parte do fluxo do cliente desktop ainda.
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — arquitetura, componentes, contratos, segurança e roadmap.
 - [`docs/televault-prototype.html`](docs/televault-prototype.html) — protótipo local, sem backend, para explorar a experiência.
+- [`docs/design-options/index.html`](docs/design-options/index.html) — galeria com cinco propostas visuais independentes para o novo layout.
 - [`src/televault/`](src/televault/) — núcleo local executável em Python.
 - [`src/televault/desktop.py`](src/televault/desktop.py) — assistente desktop Linux.
 - [`src/televault/fuse_filesystem.py`](src/televault/fuse_filesystem.py) — filesystem FUSE para Fórum Telegram.
 - [`tests/`](tests/) — testes do catálogo, fila, reconciliador e credenciais.
 
 ## Executar o núcleo
+
+Para comparar os cinco temas, abra `docs/design-options/index.html` no navegador e selecione uma opção. Os protótipos são somente visuais; o app real permanece inalterado até a escolha do tema.
 
 ```bash
 PYTHONPATH=src python3 -m televault demo

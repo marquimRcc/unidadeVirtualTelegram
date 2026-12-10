@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TeleVault — Aurora</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#0d1020;color:#edf0ff;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 68% -12%,#30296b 0,transparent 37%),#0d1020}.app{min-height:100vh;display:grid;grid-template-columns:250px minmax(0,1fr)}
+    aside{border-right:1px solid #252847;background:#111429c9;padding:24px 16px;display:flex;flex-direction:column;backdrop-filter:blur(16px)}
+    .brand{display:flex;align-items:center;gap:11px;padding:0 6px 34px;font-weight:760}.logo{height:39px;width:39px;border-radius:13px;background:linear-gradient(140deg,#9d8aff,#55e4d7);color:#14132d;display:grid;place-items:center;font-weight:900;box-shadow:0 0 28px #7967ff55}
+    .brand small{display:block;color:#868cae;font-size:10px;font-weight:500;margin-top:3px}
+    .caption{color:#71799b;font-size:9px;text-transform:uppercase;letter-spacing:.17em;padding:0 10px 9px}
+    nav{display:grid;gap:5px}nav a{display:flex;align-items:center;gap:11px;color:#aab0d0;text-decoration:none;padding:11px;border-radius:9px;font-size:12px}
+    nav a.active{background:linear-gradient(90deg,#2c2d58,#211f3d);color:#fff;box-shadow:inset 2px 0 #a18bff}nav span{width:16px;color:#a18bff}
+    .profile{margin-top:auto;border-top:1px solid #292c4a;padding:15px 7px 0;display:flex;align-items:center;gap:10px;font-size:12px}.avatar{height:31px;width:31px;background:#282c4a;border-radius:10px;display:grid;place-items:center;color:#8ce5dc}.profile small{display:block;font-size:10px;color:#838aaa;margin-top:3px}
+    main{padding:32px clamp(20px,4vw,55px);max-width:1500px;width:100%;margin:auto}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:25px}.crumb{font-size:11px;color:#898eaf}.title{font-size:28px;letter-spacing:-.05em;margin:8px 0 4px}.subtitle{font-size:12px;color:#9298b7}
+    button{font:inherit;border:1px solid #424168;border-radius:9px;background:#1a1b37;color:#f0edff;padding:10px 14px;cursor:pointer}.primary{border:0;background:linear-gradient(105deg,#9279ff,#61dbd0);color:#14142b;font-weight:800;box-shadow:0 8px 24px #7863ff2a}
+    .hero{position:relative;overflow:hidden;padding:22px;border:1px solid #39375e;border-radius:17px;background:linear-gradient(115deg,#1a2040,#24214d 70%,#1d3348);margin-bottom:15px}
+    .hero:after{content:"";position:absolute;width:270px;height:270px;border:1px solid #a68eff4d;border-radius:50%;right:-75px;top:-145px;box-shadow:0 0 0 28px #8e7aff0b,0 0 0 60px #8e7aff08}
+    .hero-kicker{font-size:10px;color:#9e9bee;letter-spacing:.12em;text-transform:uppercase}.hero h2{font-size:19px;letter-spacing:-.03em;margin:9px 0 6px}.hero p{font-size:11px;color:#b4b8d5;margin:0}
+    .hero-line{display:flex;align-items:center;gap:8px;margin-top:17px;font-size:10px;color:#d9def9;position:relative;z-index:1}.node{padding:8px 10px;border:1px solid #46456f;background:#171c35;border-radius:8px}.arrow{color:#70dacf}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.card{background:#15182b;border:1px solid #272b48;border-radius:13px;padding:16px}
+    .stat-label{font-size:10px;color:#8b92b2}.stat{font-size:23px;font-weight:730;letter-spacing:-.04em;margin:10px 0 3px}.meta{font-size:10px;color:#858cab}.positive{color:#75ddd1}
+    .columns{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(270px,.8fr);gap:13px;margin-top:14px}
+    .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}.head h3{margin:0;font-size:12px}.head a{color:#a494ff;text-decoration:none;font-size:10px}
+    .topic-list{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.topic{display:flex;align-items:center;gap:10px;padding:11px;border:1px solid #292e4a;background:#111526;border-radius:10px}
+    .topic-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:#292647;color:#b09eff}.topic b{font-size:11px}.topic small{display:block;font-size:9px;color:#8289aa;margin-top:4px}
+    .filelist{margin-top:19px}.file{display:grid;grid-template-columns:1fr auto auto;gap:13px;align-items:center;padding:11px 0;border-top:1px solid #292d48;font-size:10px}.file b{font-weight:600}.file small{color:#8289aa}.file i{font-style:normal;color:#74dbcf}
+    .event{display:flex;gap:10px;padding:11px 0;border-bottom:1px solid #292d48;font-size:10px}.event:last-child{border:0}.event-icon{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;background:#282644;color:#a996ff}.event p{margin:1px 0}.event small{display:block;color:#858cab;margin-top:4px}
+    @media(max-width:980px){.stats{grid-template-columns:repeat(2,1fr)}.columns{grid-template-columns:1fr}}
+    @media(max-width:650px){.app{grid-template-columns:1fr}aside{padding:12px}.brand{padding:0 4px 10px}.caption,.profile{display:none}nav{display:flex;overflow:auto}nav a{white-space:nowrap;padding:9px}main{padding:20px 14px}.top{align-items:flex-start;flex-direction:column}.topic-list{grid-template-columns:1fr}.hero-line{flex-wrap:wrap}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div class="brand"><div class="logo">✦</div><div>TeleVault<small>PERSONAL CLOUD</small></div></div>
+      <div class="caption">Workspace</div><nav><a class="active" href="#"><span>◈</span>Visão geral</a><a href="#"><span>▤</span>Explorar</a><a href="#"><span>↥</span>Automações</a><a href="#"><span>⌁</span>Unidades</a></nav>
+      <div class="caption" style="margin-top:26px">Conta</div><nav><a href="#"><span>⚙</span>Configurações</a><a href="#"><span>◷</span>Atividade</a></nav>
+      <div class="profile"><div class="avatar">M</div><div>Marcos<small>Online · Telegram</small></div></div>
+    </aside>
+    <main>
+      <header class="top"><div><div class="crumb"><a href="index.html" style="color:inherit;text-decoration:none">← Todas as opções</a> / Workspace / Visão geral</div><h1 class="title">Seu vault está em órbita.</h1><div class="subtitle">Tudo conectado. Seus arquivos no lugar certo.</div></div><button class="primary">＋ Enviar arquivos</button></header>
+      <section class="hero"><div class="hero-kicker">Conexão ativa · Telegram Fórum</div><h2>Um fórum privado. Um drive familiar.</h2><p>Seus tópicos aparecem como pastas. Os arquivos ficam no Telegram e são baixados ao abrir.</p><div class="hero-line"><span class="node">~/TelegramDrive</span><span class="arrow">↔</span><span class="node">TeleVault</span><span class="arrow">↔</span><span class="node">Fórum pessoal</span></div></section>
+      <section class="stats">
+        <article class="card"><div class="stat-label">CACHE UTILIZADO</div><div class="stat">8,4 GB</div><div class="meta">de 20 GB disponíveis</div></article>
+        <article class="card"><div class="stat-label">ARQUIVOS INDEXADOS</div><div class="stat">1.284</div><div class="meta">em 8 tópicos</div></article>
+        <article class="card"><div class="stat-label">ÚLTIMO BACKUP</div><div class="stat">09:42</div><div class="meta positive">✓ concluído</div></article>
+        <article class="card"><div class="stat-label">MONTAGEM</div><div class="stat positive">Pronta</div><div class="meta">~/TelegramDrive</div></article>
+      </section>
+      <section class="columns">
+        <article class="card"><div class="head"><h3>Tópicos do fórum</h3><a href="#">ABRIR DRIVE →</a></div>
+          <div class="topic-list">
+            <div class="topic"><div class="topic-icon">▣</div><div><b>Documents</b><small>243 files · synced</small></div></div>
+            <div class="topic"><div class="topic-icon">▧</div><div><b>Photos</b><small>816 files · synced</small></div></div>
+            <div class="topic"><div class="topic-icon">⌘</div><div><b>Projects</b><small>147 files · synced</small></div></div>
+            <div class="topic"><div class="topic-icon">◷</div><div><b>Archive</b><small>78 files · synced</small></div></div>
+          </div>
+          <div class="filelist">          <div class="head"><h3>Arquivos recentes</h3><a href="#">TODOS</a></div>
+            <div class="file"><b>notas-versao.pdf</b><small>Projetos</small><i>2,4 MB</i></div>
+            <div class="file"><b>viagem-ferias.zip</b><small>Fotos</small><i>840 MB</i></div>
+          </div>
+        </article>
+        <article class="card"><div class="head"><h3>Atividade recente</h3><a href="#">HISTÓRICO</a></div>
+          <div class="event"><div class="event-icon">✓</div><div><p>Backup concluído</p><small>Documentos · há 12 min</small></div></div>
+          <div class="event"><div class="event-icon">↑</div><div><p>Novo arquivo enviado</p><small>notas-versao.pdf · há 32 min</small></div></div>
+          <div class="event"><div class="event-icon">⌁</div><div><p>Drive montado</p><small>/home/marcos/TelegramDrive</small></div></div>
+        </article>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

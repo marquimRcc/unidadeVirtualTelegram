@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TeleVault — opções de tema</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#172033;background:#f4f6fb}
+    *{box-sizing:border-box}body{margin:0}.wrap{max-width:1120px;margin:auto;padding:56px 28px 72px}
+    .eyebrow{color:#6054d8;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+    h1{font-size:clamp(34px,6vw,58px);letter-spacing:-.055em;line-height:1.04;margin:14px 0}
+    .intro{color:#667085;max-width:680px;line-height:1.7;font-size:16px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin-top:34px}
+    .option{background:#fff;border:1px solid #e4e8f0;border-radius:20px;overflow:hidden;text-decoration:none;color:inherit;transition:transform .18s,box-shadow .18s}
+    .option:hover{transform:translateY(-4px);box-shadow:0 18px 44px #1c2a4818}
+    .preview{height:170px;padding:15px;display:grid;grid-template-columns:42px 1fr;gap:9px}
+    .side,.main{border-radius:11px;padding:9px}.main{display:grid;grid-template-rows:16px 1fr 1fr;gap:8px}
+    .line{height:8px;border-radius:9px;opacity:.76}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+    .cards i,.panel{display:block;border-radius:7px}.cards i{height:35px}.panel{height:52px}
+    .arctic{background:#edf1fa}.arctic .side{background:#17243a}.arctic .main{background:#fff}.arctic .line{background:#c9d2e0}.arctic .cards i,.arctic .panel{background:#edf1f8}
+    .carbon{background:#10141c}.carbon .side{background:#191f2a}.carbon .main{background:#171d27}.carbon .line{background:#465263}.carbon .cards i,.carbon .panel{background:#222b37}
+    .terra{background:#f4eee5}.terra .side{background:#402f27}.terra .main{background:#fffaf2}.terra .line{background:#d9c9b8}.terra .cards i,.terra .panel{background:#f1e4d4}
+    .aurora{background:linear-gradient(135deg,#101326,#20204a)}.aurora .side{background:#161a35}.aurora .main{background:#1b2041}.aurora .line{background:#6672a0}.aurora .cards i,.aurora .panel{background:#282f59}
+    .mono{background:#eff1ef}.mono .side{background:#202824}.mono .main{background:#fff}.mono .line{background:#c8d0cb}.mono .cards i,.mono .panel{background:#edf1ee}
+    .body{padding:18px 20px 21px}.num{font-size:11px;font-weight:800;color:#8a93a3}.body h2{font-size:19px;margin:6px 0 7px;letter-spacing:-.03em}.body p{margin:0;color:#6b7483;font-size:13px;line-height:1.55}.open{display:inline-flex;margin-top:16px;color:#5549d0;font-weight:750;font-size:13px}
+    .note{margin-top:32px;padding:16px 18px;background:#ebeef7;border-radius:14px;color:#5d6676;font-size:13px;line-height:1.6}
+    @media(max-width:600px){.wrap{padding:36px 18px 52px}.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="eyebrow">TeleVault · exploração visual</div>
+    <h1>Escolha o clima<br>do seu drive.</h1>
+    <p class="intro">Cinco direções de interface para substituir o visual antigo. Cada opção é um HTML independente: abra, compare e diga o número ou nome que prefere. Esta etapa é só visual; o aplicativo ainda não foi alterado.</p>
+    <section class="grid" aria-label="Opções de tema">
+      <a class="option" href="option-01-arctic.html"><div class="preview arctic"><div class="side"></div><div class="main"><div class="line"></div><div class="cards"><i></i><i></i><i></i></div><div class="panel"></div></div></div><div class="body"><span class="num">OPÇÃO 01 · CLARA</span><h2>Arctic Workspace</h2><p>Leve, organizada e familiar. Azul-marinho, branco e lavanda com hierarquia de painel SaaS.</p><span class="open">Abrir conceito →</span></div></a>
+      <a class="option" href="option-02-carbon.html"><div class="preview carbon"><div class="side"></div><div class="main"><div class="line"></div><div class="cards"><i></i><i></i><i></i></div><div class="panel"></div></div></div><div class="body"><span class="num">OPÇÃO 02 · ESCURA</span><h2>Carbon Control</h2><p>Escuro e funcional, com superfícies grafite, acento verde e foco em status e atividade.</p><span class="open">Abrir conceito →</span></div></a>
+      <a class="option" href="option-03-terra.html"><div class="preview terra"><div class="side"></div><div class="main"><div class="line"></div><div class="cards"><i></i><i></i><i></i></div><div class="panel"></div></div></div><div class="body"><span class="num">OPÇÃO 03 · QUENTE</span><h2>Paper & Terra</h2><p>Editorial e acolhedora. Tons de papel e terracota para uma identidade menos técnica.</p><span class="open">Abrir conceito →</span></div></a>
+      <a class="option" href="option-04-aurora.html"><div class="preview aurora"><div class="side"></div><div class="main"><div class="line"></div><div class="cards"><i></i><i></i><i></i></div><div class="panel"></div></div></div><div class="body"><span class="num">OPÇÃO 04 · IMERSIVA</span><h2>Aurora</h2><p>Futurista sem perder legibilidade: índigo profundo, gradientes e brilho sutil.</p><span class="open">Abrir conceito →</span></div></a>
+      <a class="option" href="option-05-mono.html"><div class="preview mono"><div class="side"></div><div class="main"><div class="line"></div><div class="cards"><i></i><i></i><i></i></div><div class="panel"></div></div></div><div class="body"><span class="num">OPÇÃO 05 · MINIMALISTA</span><h2>Mono Utility</h2><p>Neutros, tipografia e espaço. Verde discreto para sucesso, sem enfeites desnecessários.</p><span class="open">Abrir conceito →</span></div></a>
+    </section>
+    <div class="note"><strong>Como visualizar:</strong> clique em cada cartão ou abra os arquivos desta pasta no navegador. Os protótipos funcionam localmente e não dependem de internet. Depois de escolher, aplicamos a direção selecionada ao app real.</div>
+  </main>
+</body>
+</html>

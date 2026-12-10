@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TeleVault — Mono Utility</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#202923;background:#f1f3f1;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0}.app{min-height:100vh;display:grid;grid-template-columns:225px minmax(0,1fr)}
+    aside{background:#202923;color:#d8e0da;padding:22px 14px;display:flex;flex-direction:column}
+    .brand{font-weight:800;font-size:16px;letter-spacing:-.03em;padding:3px 8px 29px;display:flex;align-items:center;gap:10px}
+    .logo{width:31px;height:31px;border:1px solid #78917f;color:#a4d5ae;border-radius:8px;display:grid;place-items:center;font-size:13px}
+    .group-label{font-size:9px;text-transform:uppercase;letter-spacing:.16em;color:#7f8e83;padding:0 9px 8px}
+    nav{display:grid;gap:2px}nav a{color:#aebbb0;text-decoration:none;font-size:12px;padding:10px 9px;border-radius:7px;display:flex;gap:11px;align-items:center}
+    nav a.active{background:#313e34;color:#e5f5e7}nav span{color:#94c39c;width:15px}
+    .device{margin-top:auto;padding:13px 10px;border-top:1px solid #3a463d;font-size:11px}.device strong{font-weight:650}.device small{display:block;color:#8d9a8f;margin-top:5px}
+    main{padding:28px clamp(17px,3vw,42px);max-width:1450px;width:100%;margin:auto}
+    .top{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;margin-bottom:19px}
+    .eyebrow{font-size:10px;color:#728075;letter-spacing:.1em;text-transform:uppercase}.title{font-size:25px;letter-spacing:-.045em;margin:7px 0 4px}.subtitle{font-size:11px;color:#79847c}
+    button{font:inherit;border:1px solid #cdd5ce;background:#fff;color:#2f3c32;border-radius:7px;padding:8px 12px;font-size:11px;cursor:pointer}.primary{background:#335a3d;border-color:#335a3d;color:#fff;font-weight:650}
+    .summary{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #dce2dc;background:#fff;border-radius:10px;margin-bottom:14px}
+    .metric{padding:15px 17px;border-right:1px solid #e6eae6}.metric:last-child{border:0}.metric small{font-size:10px;color:#78837a}.metric strong{display:block;font-size:19px;font-weight:680;letter-spacing:-.03em;margin:6px 0 2px}.metric em{font-size:10px;font-style:normal;color:#398151}
+    .content{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,.75fr);gap:14px}
+    .panel{background:#fff;border:1px solid #dce2dc;border-radius:10px;padding:17px}
+    .panel-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}.panel-title h2{font-size:12px;margin:0;font-weight:700}.panel-title a{font-size:10px;color:#4e7656;text-decoration:none}
+    .mount{display:flex;align-items:center;gap:11px;padding:12px;background:#f5f7f5;border:1px solid #e4e9e4;border-radius:8px}.mount-icon{width:31px;height:31px;display:grid;place-items:center;border-radius:7px;background:#e4efe5;color:#39734a}.mount b{font-size:11px}.mount small{display:block;font-size:10px;color:#7d887f;margin-top:3px}.pill{margin-left:auto;font-size:9px;color:#377749;background:#e7f2e8;padding:5px 7px;border-radius:99px}
+    .table{width:100%;border-collapse:collapse;font-size:11px;margin-top:16px}.table th{text-align:left;padding:0 7px 9px;color:#829087;font-size:9px;font-weight:600;border-bottom:1px solid #e6eae6}.table td{padding:11px 7px;border-bottom:1px solid #edf0ed;color:#637067}.table td:first-child{color:#2d3b31;font-weight:620}.table tr:last-child td{border-bottom:0}
+    .activity{display:grid}.row{display:grid;grid-template-columns:21px 1fr;padding:12px 0;border-bottom:1px solid #edf0ed;font-size:10px}.row:last-child{border:0}.check{color:#438153}.row b{font-weight:620}.row small{display:block;color:#849087;margin-top:4px}
+    .topics{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.topic{border:1px solid #dce4dc;background:#f5f8f5;color:#506253;padding:6px 8px;border-radius:6px;font-size:9px}
+    @media(max-width:950px){.content{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}.metric:nth-child(2){border-right:0}.metric:nth-child(-n+2){border-bottom:1px solid #e6eae6}}
+    @media(max-width:620px){.app{grid-template-columns:1fr}aside{padding:11px}.brand{padding:0 5px 10px}.group-label,.device{display:none}nav{display:flex;overflow:auto}nav a{white-space:nowrap;padding:8px}.top{align-items:flex-start;flex-direction:column}main{padding:18px 12px}.summary{grid-template-columns:1fr 1fr}.table th:nth-child(3),.table td:nth-child(3){display:none}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div class="brand"><div class="logo">TV</div>TELEVAULT</div>
+      <div class="group-label">Gerenciar</div><nav><a class="active" href="#"><span>⌂</span>Visão geral</a><a href="#"><span>▤</span>Arquivos</a><a href="#"><span>↥</span>Backups</a><a href="#"><span>⌁</span>Montagens</a></nav>
+      <div class="group-label" style="margin-top:25px">Sistema</div><nav><a href="#"><span>⚙</span>Preferências</a><a href="#"><span>?</span>Ajuda</a></nav>
+      <div class="device"><strong>Telegram Fórum</strong><small>● Conectado · verificado há 1 min</small></div>
+    </aside>
+    <main>
+      <header class="top"><div><div class="eyebrow"><a href="index.html" style="color:inherit;text-decoration:none">← Todas as opções</a> · ARMAZENAMENTO PESSOAL / STATUS</div><h1 class="title">Visão geral</h1><div class="subtitle">Arquivos, montagens e tarefas recentes em um só lugar.</div></div><button class="primary">＋ Enviar arquivos</button></header>
+      <section class="summary">
+        <div class="metric"><small>Cache usado</small><strong>8,4 GB</strong><em>42% de 20 GB</em></div>
+        <div class="metric"><small>Arquivos</small><strong>1.284</strong><em>8 tópicos</em></div>
+        <div class="metric"><small>Último backup</small><strong>09:42</strong><em>Concluído</em></div>
+        <div class="metric"><small>Montagem</small><strong>Ativa</strong><em>~/TelegramDrive</em></div>
+      </section>
+      <section class="content">
+        <article class="panel"><div class="panel-title"><h2>Armazenamento</h2><a href="#">CONFIGURAR</a></div>
+          <div class="mount"><div class="mount-icon">⌁</div><div><b>Fórum pessoal</b><small>Telegram · supergrupo privado</small></div><span class="pill">CONECTADO</span></div>
+          <div class="topics"><span class="topic">Documentos</span><span class="topic">Fotos</span><span class="topic">Projetos</span><span class="topic">Arquivo</span><span class="topic">＋ Novo tópico</span></div>
+          <div class="panel-title" style="margin:22px 0 10px"><h2>Arquivos recentes</h2><a href="#">VER TODOS</a></div>
+          <table class="table"><thead><tr><th>NOME</th><th>TÓPICO</th><th>TAMANHO</th><th>ATUALIZADO</th></tr></thead><tbody>
+            <tr><td>notas-versao.pdf</td><td>Projetos</td><td>2,4 MB</td><td>10:34</td></tr>
+            <tr><td>fotos-familia.zip</td><td>Fotos</td><td>840 MB</td><td>Ontem</td></tr>
+            <tr><td>orcamento-2026.xlsx</td><td>Documentos</td><td>180 KB</td><td>08 dez</td></tr>
+          </tbody></table>
+        </article>
+        <article class="panel"><div class="panel-title"><h2>Atividade recente</h2><a href="#">REGISTRO</a></div><div class="activity">
+          <div class="row"><span class="check">✓</span><div><b>Backup concluído</b><small>Documentos · 243 arquivos · há 12 min</small></div></div>
+          <div class="row"><span class="check">↑</span><div><b>Arquivo enviado</b><small>notas-versao.pdf · há 32 min</small></div></div>
+          <div class="row"><span class="check">⌁</span><div><b>Drive montado</b><small>~/TelegramDrive · 08:42</small></div></div>
+        </div></article>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
