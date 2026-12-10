@@ -18,9 +18,7 @@ exec "$install_root/share/televault/venv/bin/televault" "\$@"
 EOF
 chmod 700 "$install_root/bin/televault"
 
-touch "$config_root/environment"
-chmod 600 "$config_root/environment"
-install -m 600 "$repo_root/packaging/systemd/televault.service" "$systemd_root/televault.service"
+install -m 644 "$repo_root/packaging/systemd/televault.service" "$systemd_root/televault.service"
 sed "s|@TELEVAULT_EXEC@|$install_root/bin/televault|" \
     "$repo_root/packaging/televault.desktop" \
     > "$applications_root/televault.desktop"

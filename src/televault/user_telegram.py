@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import threading
 from concurrent.futures import Future
 from dataclasses import dataclass
@@ -15,6 +16,14 @@ class ForumGroup:
 
     def __str__(self) -> str:
         return f"{self.title} ({self.chat_id})"
+
+
+@dataclass(frozen=True)
+class TelegramGroupCandidate:
+    chat_id: int
+    title: str
+    forum_enabled: bool
+    is_private: bool
 
 
 @dataclass(frozen=True)
@@ -68,9 +77,15 @@ class TelegramUserSession:
             self._loop.close()
             return
         self._ready.set()
-        self._loop.run_forever()
-        self._loop.run_until_complete(self._client.disconnect())
-        self._loop.close()
+        try:
+            self._loop.run_forever()
+        finally:
+            try:
+                disconnect = self._client.disconnect()
+                if inspect.isawaitable(disconnect):
+                    self._loop.run_until_complete(disconnect)
+            finally:
+                self._loop.close()
 
     def _call(self, coroutine: Coroutine[Any, Any, Any], timeout: float = 120) -> Any:
         if self._closed:
@@ -108,24 +123,29 @@ class TelegramUserSession:
         self._call(self._client.sign_in(password=password))
 
     def forum_groups(self) -> list[ForumGroup]:
-        return self._call(self._forum_groups())
+        return [
+            ForumGroup(group.chat_id, group.title)
+            for group in self.group_candidates()
+            if group.forum_enabled and group.is_private
+        ]
 
-    async def _forum_groups(self) -> list[ForumGroup]:
+    def group_candidates(self) -> list[TelegramGroupCandidate]:
+        return self._call(self._group_candidates())
+
+    async def _group_candidates(self) -> list[TelegramGroupCandidate]:
         from telethon import utils
 
         dialogs = await self._client.get_dialogs(limit=None)
-        groups = []
+        groups: list[TelegramGroupCandidate] = []
         for dialog in dialogs:
             entity = dialog.entity
-            if (
-                getattr(entity, "forum", False)
-                and getattr(entity, "megagroup", False)
-                and not getattr(entity, "username", None)
-            ):
+            if getattr(entity, "megagroup", False):
                 groups.append(
-                    ForumGroup(
+                    TelegramGroupCandidate(
                         chat_id=utils.get_peer_id(entity),
                         title=dialog.name,
+                        forum_enabled=bool(getattr(entity, "forum", False)),
+                        is_private=not bool(getattr(entity, "username", None)),
                     )
                 )
         return groups
@@ -134,7 +154,7 @@ class TelegramUserSession:
         return self._call(self._topics(chat_id))
 
     async def _topics(self, chat_id: int) -> list[ForumTopic]:
-        from telethon.tl.functions.channels import GetForumTopicsRequest
+        from telethon.tl.functions.messages import GetForumTopicsRequest
 
         entity = await self._client.get_entity(chat_id)
         topics: list[ForumTopic] = []
@@ -143,7 +163,7 @@ class TelegramUserSession:
         while True:
             response = await self._client(
                 GetForumTopicsRequest(
-                    channel=entity,
+                    peer=entity,
                     q=None,
                     offset_date=None,
                     offset_id=0,
@@ -226,7 +246,7 @@ class TelegramUserSession:
     ) -> int:
         return self._call(
             self._upload(chat_id, topic_id, str(source_path), filename),
-            timeout=600,
+            timeout=3600,
         )
 
     async def _upload(
@@ -259,10 +279,10 @@ class TelegramUserSession:
         return self._call(self._create_topic(chat_id, title))
 
     async def _create_topic(self, chat_id: int, title: str) -> ForumTopic:
-        from telethon.tl.functions.channels import CreateForumTopicRequest
+        from telethon.tl.functions.messages import CreateForumTopicRequest
 
         entity = await self._client.get_entity(chat_id)
-        response = await self._client(CreateForumTopicRequest(channel=entity, title=title[:128]))
+        response = await self._client(CreateForumTopicRequest(peer=entity, title=title[:128]))
         for update in response.updates:
             message = getattr(update, "message", None)
             action = getattr(message, "action", None)

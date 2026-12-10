@@ -4,16 +4,32 @@ import json
 import os
 import queue
 import subprocess
-import sys
 import threading
 import tkinter as tk
+import time
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from .user_telegram import ForumGroup, TelegramUserSession
+from .control import send_control_request
+from .service import CONTROL_SOCKET
+from .tray import TrayController
+from .user_telegram import ForumGroup, TelegramGroupCandidate, TelegramUserSession
 
 
 APP_NAME = "TeleVault"
+COLORS = {
+    "canvas": "#f4f6fb",
+    "nav": "#18243a",
+    "nav_active": "#293752",
+    "white": "#ffffff",
+    "text": "#18243a",
+    "muted": "#798397",
+    "border": "#e4e8f0",
+    "accent": "#675de0",
+    "accent_hover": "#554acb",
+    "accent_soft": "#eeedff",
+}
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser() / "televault"
 DATA_DIR = Path(os.environ.get("XDG_DATA_HOME", "~/.local/share")).expanduser() / "televault"
 SETTINGS_FILE = CONFIG_DIR / "desktop.json"
@@ -24,146 +40,601 @@ class TeleVaultDesktop:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("TeleVault — Telegram Drive")
-        self.root.geometry("700x760")
-        self.root.minsize(600, 640)
         self._events: queue.Queue = queue.Queue()
         self._session_lock = threading.Lock()
         self.session: TelegramUserSession | None = None
-        self.mount_process: subprocess.Popen | None = None
+        self.drive_mounted = False
+        self.service_active = False
+        self.tray: TrayController | None = None
         self.groups: dict[str, ForumGroup] = {}
+        self.current_step = 1
+        self.authenticated = False
+        self.selected_group: ForumGroup | None = None
         self.settings = self._load_settings()
         self._build()
         self.root.after(100, self._drain_events)
+        self.root.after(500, self._refresh_service_status)
         self.root.protocol("WM_DELETE_WINDOW", self._close)
+        try:
+            self.tray = TrayController(
+                self.root,
+                self._tray_feedback,
+                self._quit_from_tray,
+            )
+            self.tray.start()
+        except Exception as error:
+            self.tray = None
+            self.status.set(f"Systray indisponível: {type(error).__name__}: {error}")
 
         if self._has_credentials():
             self._run_task("Verificando a sessão Telegram salva…", self._restore_session)
 
     def _build(self) -> None:
         style = ttk.Style()
-        style.configure("Title.TLabel", font=("TkDefaultFont", 18, "bold"))
-        style.configure("Hint.TLabel", foreground="#5c6773")
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        style.configure(
+            ".",
+            font=("Inter", 10),
+            background=COLORS["canvas"],
+            foreground=COLORS["text"],
+        )
+        style.configure("TFrame", background=COLORS["canvas"])
+        style.configure("Card.TFrame", background=COLORS["white"])
+        style.configure("TLabel", background=COLORS["canvas"], foreground=COLORS["text"])
+        style.configure("Card.TLabel", background=COLORS["white"], foreground=COLORS["text"])
+        style.configure(
+            "Title.TLabel",
+            font=("Inter", 22, "bold"),
+            background=COLORS["canvas"],
+            foreground=COLORS["text"],
+        )
+        style.configure(
+            "Subtitle.TLabel",
+            font=("Inter", 10),
+            background=COLORS["canvas"],
+            foreground=COLORS["muted"],
+        )
+        style.configure(
+            "CardTitle.TLabel",
+            font=("Inter", 14, "bold"),
+            background=COLORS["white"],
+            foreground=COLORS["text"],
+        )
+        style.configure(
+            "Hint.TLabel",
+            font=("Inter", 9),
+            background=COLORS["white"],
+            foreground=COLORS["muted"],
+        )
+        style.configure("TEntry", padding=(10, 9), fieldbackground=COLORS["white"])
+        style.configure("TCombobox", padding=(9, 8), fieldbackground=COLORS["white"])
+        style.configure(
+            "Primary.TButton",
+            font=("Inter", 10, "bold"),
+            background=COLORS["accent"],
+            foreground=COLORS["white"],
+            padding=(16, 10),
+            borderwidth=0,
+        )
+        style.map(
+            "Primary.TButton",
+            background=[
+                ("disabled", "#c5c6e8"),
+                ("active", COLORS["accent_hover"]),
+                ("!disabled", COLORS["accent"]),
+            ],
+            foreground=[("disabled", "#f7f7ff"), ("!disabled", COLORS["white"])],
+        )
+        style.configure(
+            "Secondary.TButton",
+            font=("Inter", 9, "bold"),
+            background=COLORS["white"],
+            foreground=COLORS["text"],
+            padding=(12, 9),
+            borderwidth=1,
+        )
+        style.map("Secondary.TButton", background=[("active", "#f0f2f8")])
 
-        container = ttk.Frame(self.root)
-        container.pack(fill="both", expand=True)
-        canvas = tk.Canvas(container, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(container, orient="vertical", command=canvas.yview)
-        canvas.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        canvas.pack(side="left", fill="both", expand=True)
-        outer = ttk.Frame(canvas, padding=22)
-        content_window = canvas.create_window((0, 0), window=outer, anchor="nw")
-        outer.bind(
-            "<Configure>",
-            lambda _event: canvas.configure(scrollregion=canvas.bbox("all")),
+        self.root.configure(background=COLORS["canvas"])
+        self.root.title("TeleVault — Telegram Drive")
+        self.root.geometry("980x700")
+        self.root.minsize(800, 600)
+
+        shell = tk.Frame(self.root, bg=COLORS["canvas"])
+        shell.pack(fill="both", expand=True)
+        sidebar = tk.Frame(shell, bg=COLORS["nav"], width=238)
+        sidebar.pack(side="left", fill="y")
+        sidebar.pack_propagate(False)
+        self._build_sidebar(sidebar)
+
+        main = tk.Frame(shell, bg=COLORS["canvas"], padx=44, pady=34)
+        main.pack(side="left", fill="both", expand=True)
+        ttk.Label(main, text="CONFIGURAÇÃO INICIAL", style="Subtitle.TLabel").pack(anchor="w")
+        self.page_title = ttk.Label(main, text="", style="Title.TLabel")
+        self.page_title.pack(anchor="w", pady=(7, 4))
+        self.page_subtitle = ttk.Label(main, text="", style="Subtitle.TLabel", wraplength=650)
+        self.page_subtitle.pack(anchor="w", pady=(0, 22))
+
+        self.step_host = tk.Frame(main, bg=COLORS["canvas"])
+        self.step_host.pack(fill="both", expand=True)
+        self._build_account_step()
+        self._build_group_step()
+        self._build_mount_step()
+
+        self.status = tk.StringVar(value="Vamos conectar sua conta Telegram.")
+        status_bar = tk.Frame(
+            main,
+            bg=COLORS["white"],
+            highlightbackground=COLORS["border"],
+            highlightthickness=1,
         )
-        canvas.bind(
-            "<Configure>",
-            lambda event: canvas.itemconfigure(content_window, width=event.width),
-        )
-        ttk.Label(outer, text="Telegram Drive", style="Title.TLabel").pack(anchor="w")
+        status_bar.pack(fill="x", pady=(16, 0))
+        tk.Label(
+            status_bar,
+            text="●",
+            bg=COLORS["white"],
+            fg=COLORS["accent"],
+            font=("Inter", 10, "bold"),
+        ).pack(side="left", padx=(14, 8), pady=11)
         ttk.Label(
-            outer,
-            text="Entre com sua conta Telegram, escolha um supergrupo com Fórum e selecione a pasta de montagem.",
-            wraplength=620,
-            style="Hint.TLabel",
-        ).pack(anchor="w", pady=(6, 18))
-
-        credentials = ttk.LabelFrame(outer, text="1. Conta Telegram", padding=14)
-        credentials.pack(fill="x")
-        self.api_id = self._entry_row(credentials, "API ID", self.settings.get("api_id", ""))
-        self.api_hash = self._entry_row(
-            credentials,
-            "API hash",
-            self.settings.get("api_hash", ""),
-            show="•",
-        )
-        self.phone = self._entry_row(credentials, "Telefone (+código do país)", self.settings.get("phone", ""))
+            status_bar,
+            textvariable=self.status,
+            style="Card.TLabel",
+            wraplength=650,
+        ).pack(side="left", fill="x", expand=True, pady=11, padx=(0, 12))
         ttk.Label(
-            credentials,
-            text="Obtenha API ID e hash em my.telegram.org. O código de login será enviado pelo Telegram.",
-            style="Hint.TLabel",
-            wraplength=580,
-        ).pack(anchor="w", pady=(5, 10))
-        auth_buttons = ttk.Frame(credentials)
-        auth_buttons.pack(fill="x")
-        self.request_code_button = ttk.Button(
-            auth_buttons,
-            text="Enviar código",
-            command=self._request_code,
-        )
-        self.request_code_button.pack(side="left")
-        self.code = self._entry_row(credentials, "Código de login", "")
-        self.verify_code_button = ttk.Button(
-            credentials,
-            text="Verificar código",
-            command=self._verify_code,
-        )
-        self.verify_code_button.pack(anchor="w", pady=(6, 0))
-        self.password = self._entry_row(credentials, "Senha de duas etapas (se solicitada)", "", show="•")
-        self.verify_password_button = ttk.Button(
-            credentials,
-            text="Verificar senha",
-            command=self._verify_password,
-        )
-        self.verify_password_button.pack(anchor="w", pady=(6, 0))
+            main,
+            text="Suas credenciais e a sessão ficam somente neste usuário do Linux.",
+            style="Subtitle.TLabel",
+        ).pack(anchor="w", pady=(12, 0))
+        self._show_step(1)
 
-        target = ttk.LabelFrame(outer, text="2. Supergrupo de destino", padding=14)
-        target.pack(fill="x", pady=14)
-        ttk.Label(target, text="Selecione um supergrupo privado com Fórum habilitado.").pack(anchor="w")
-        group_row = ttk.Frame(target)
-        group_row.pack(fill="x", pady=(8, 0))
-        self.group_combo = ttk.Combobox(group_row, state="readonly")
-        self.group_combo.pack(side="left", fill="x", expand=True)
-        self.refresh_groups_button = ttk.Button(
-            group_row,
-            text="Atualizar",
-            command=self._refresh_groups,
-        )
-        self.refresh_groups_button.pack(side="left", padx=(8, 0))
-
-        mount = ttk.LabelFrame(outer, text="3. Pasta local do drive", padding=14)
-        mount.pack(fill="x")
-        ttk.Label(
-            mount,
-            text="Escolha uma pasta vazia. Enquanto montado, o conteúdo que já existia nela ficará oculto.",
-            style="Hint.TLabel",
-            wraplength=580,
+    def _build_sidebar(self, sidebar: tk.Frame) -> None:
+        brand = tk.Frame(sidebar, bg=COLORS["nav"])
+        brand.pack(fill="x", padx=20, pady=(28, 38))
+        tk.Label(
+            brand,
+            text="T",
+            bg=COLORS["accent"],
+            fg=COLORS["white"],
+            font=("Inter", 17, "bold"),
+            width=2,
+            height=1,
+        ).pack(side="left", padx=(0, 11), ipady=5)
+        title = tk.Frame(brand, bg=COLORS["nav"])
+        title.pack(side="left")
+        tk.Label(
+            title,
+            text="TeleVault",
+            bg=COLORS["nav"],
+            fg="#ffffff",
+            font=("Inter", 15, "bold"),
         ).pack(anchor="w")
-        path_row = ttk.Frame(mount)
-        path_row.pack(fill="x", pady=(8, 0))
-        self.mount_path = ttk.Entry(path_row)
-        self.mount_path.insert(0, self.settings.get("mount_path", str(Path.home() / "TelegramDrive")))
-        self.mount_path.pack(side="left", fill="x", expand=True)
-        ttk.Button(path_row, text="Escolher…", command=self._choose_mount_path).pack(side="left", padx=(8, 0))
-        buttons = ttk.Frame(mount)
-        buttons.pack(fill="x", pady=(12, 0))
-        self.mount_button = ttk.Button(buttons, text="Montar drive", command=self._mount)
-        self.mount_button.pack(side="left")
-        self.unmount_button = ttk.Button(buttons, text="Desmontar", command=self._unmount, state="disabled")
-        self.unmount_button.pack(side="left", padx=(8, 0))
+        tk.Label(
+            title,
+            text="SEU DRIVE PESSOAL",
+            bg=COLORS["nav"],
+            fg="#a6b2c7",
+            font=("Inter", 8, "bold"),
+        ).pack(anchor="w", pady=(3, 0))
+        tk.Label(
+            sidebar,
+            text="CONFIGURAÇÃO",
+            bg=COLORS["nav"],
+            fg="#8291aa",
+            font=("Inter", 8, "bold"),
+        ).pack(anchor="w", padx=22, pady=(0, 15))
 
-        self.status = tk.StringVar(value="Informe API ID e hash do Telegram para começar.")
-        ttk.Label(outer, textvariable=self.status, wraplength=620).pack(anchor="w", pady=(16, 0))
-        ttk.Label(
-            outer,
-            text="A sessão local do Telegram e as configurações ficam no seu usuário Linux, com permissões restritas.",
-            style="Hint.TLabel",
-            wraplength=620,
-        ).pack(anchor="w", pady=(8, 0))
+        self.step_rail = []
+        labels = [
+            ("Conta Telegram", "Entre com seu número"),
+            ("Grupo com Fórum", "Escolha onde estão os arquivos"),
+            ("Pasta do drive", "Defina onde abrir no Linux"),
+        ]
+        for index, (label, detail) in enumerate(labels, start=1):
+            row = tk.Frame(sidebar, bg=COLORS["nav"], padx=20, pady=11)
+            row.pack(fill="x")
+            icon = tk.Label(
+                row,
+                text=str(index),
+                bg=COLORS["nav"],
+                fg="#aab6cb",
+                font=("Inter", 9, "bold"),
+                width=3,
+                height=1,
+            )
+            icon.pack(side="left", anchor="n", padx=(0, 11))
+            copy = tk.Frame(row, bg=COLORS["nav"])
+            copy.pack(side="left", fill="x")
+            name = tk.Label(
+                copy,
+                text=label,
+                bg=COLORS["nav"],
+                fg="#c5cfdf",
+                font=("Inter", 9, "bold"),
+            )
+            name.pack(anchor="w")
+            hint = tk.Label(
+                copy,
+                text=detail,
+                bg=COLORS["nav"],
+                fg="#8291aa",
+                font=("Inter", 8),
+                wraplength=145,
+                justify="left",
+            )
+            hint.pack(anchor="w", pady=(3, 0))
+            self.step_rail.append((row, icon, name, hint))
+
+        help_box = tk.Frame(sidebar, bg="#24334d", padx=14, pady=13)
+        help_box.pack(side="bottom", fill="x", padx=15, pady=17)
+        tk.Label(
+            help_box,
+            text="PRÉ-REQUISITO",
+            bg="#24334d",
+            fg="#b7c0d0",
+            font=("Inter", 8, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            help_box,
+            text="Um supergrupo privado do Telegram com o modo Fórum ativado.",
+            bg="#24334d",
+            fg="#dce3ed",
+            font=("Inter", 8),
+            wraplength=175,
+            justify="left",
+        ).pack(anchor="w", pady=(6, 0))
+
+    def _card(self, parent: tk.Widget) -> ttk.Frame:
+        border = tk.Frame(
+            parent,
+            bg=COLORS["white"],
+            highlightbackground=COLORS["border"],
+            highlightthickness=1,
+        )
+        border.pack(fill="x", anchor="n")
+        card = ttk.Frame(border, style="Card.TFrame", padding=24)
+        card.pack(fill="both", expand=True)
+        return card
 
     @staticmethod
-    def _entry_row(
+    def _labeled_entry(
         parent: ttk.Widget,
         label: str,
-        value: str,
+        value: str = "",
         show: str | None = None,
     ) -> ttk.Entry:
-        ttk.Label(parent, text=label).pack(anchor="w", pady=(5, 2))
+        ttk.Label(
+            parent,
+            text=label,
+            style="Card.TLabel",
+            font=("Inter", 9, "bold"),
+        ).pack(anchor="w", pady=(2, 6))
         entry = ttk.Entry(parent, show=show or "")
         entry.insert(0, value)
         entry.pack(fill="x")
         return entry
+
+    def _build_account_step(self) -> None:
+        page = tk.Frame(self.step_host, bg=COLORS["canvas"])
+        self.step_frames = {1: page}
+        card = self._card(page)
+        ttk.Label(card, text="Entre com sua conta Telegram", style="CardTitle.TLabel").pack(anchor="w")
+        ttk.Label(
+            card,
+            text="Entre com sua própria conta Telegram. Não é necessário criar nem adicionar um bot.",
+            style="Hint.TLabel",
+            wraplength=620,
+        ).pack(anchor="w", pady=(6, 20))
+        credentials = ttk.Frame(card, style="Card.TFrame")
+        credentials.pack(fill="x")
+        credentials.columnconfigure(0, weight=1)
+        credentials.columnconfigure(1, weight=1)
+        api_id_box = ttk.Frame(credentials, style="Card.TFrame")
+        api_id_box.grid(row=0, column=0, sticky="ew", padx=(0, 10))
+        api_hash_box = ttk.Frame(credentials, style="Card.TFrame")
+        api_hash_box.grid(row=0, column=1, sticky="ew", padx=(10, 0))
+        self.api_id = self._labeled_entry(api_id_box, "API ID", str(self.settings.get("api_id", "")))
+        self.api_hash = self._labeled_entry(
+            api_hash_box,
+            "API hash",
+            self.settings.get("api_hash", ""),
+            show="•",
+        )
+        phone_box = ttk.Frame(card, style="Card.TFrame")
+        phone_box.pack(fill="x", pady=(16, 0))
+        self.phone = self._labeled_entry(
+            phone_box,
+            "Número de telefone com código do país",
+            self.settings.get("phone", ""),
+        )
+
+        note = tk.Frame(card, bg=COLORS["accent_soft"], padx=13, pady=11)
+        note.pack(fill="x", pady=(17, 0))
+        tk.Label(
+            note,
+            text="i",
+            bg=COLORS["accent_soft"],
+            fg=COLORS["accent"],
+            font=("Inter", 12, "bold"),
+        ).pack(side="left", anchor="n", padx=(0, 9))
+        note_text = tk.Frame(note, bg=COLORS["accent_soft"])
+        note_text.pack(side="left", fill="x", expand=True)
+        tk.Label(
+            note_text,
+            text="Onde encontro esses dados?",
+            bg=COLORS["accent_soft"],
+            fg=COLORS["text"],
+            font=("Inter", 9, "bold"),
+        ).pack(anchor="w")
+        link = tk.Label(
+            note_text,
+            text="Crie uma aplicação em my.telegram.org",
+            bg=COLORS["accent_soft"],
+            fg=COLORS["accent"],
+            cursor="hand2",
+            font=("Inter", 9, "underline"),
+        )
+        link.pack(anchor="w", pady=(3, 0))
+        link.bind("<Button-1>", lambda _event: webbrowser.open("https://my.telegram.org"))
+
+        self.code_panel = ttk.Frame(card, style="Card.TFrame")
+        code_row = ttk.Frame(self.code_panel, style="Card.TFrame")
+        code_row.pack(fill="x", pady=(0, 12))
+        code_fields = ttk.Frame(code_row, style="Card.TFrame")
+        code_fields.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        self.code = self._labeled_entry(code_fields, "Código enviado pelo Telegram")
+        self.verify_code_button = ttk.Button(
+            code_row,
+            text="Confirmar código",
+            style="Secondary.TButton",
+            command=self._verify_code,
+        )
+        self.verify_code_button.pack(side="right", anchor="s")
+
+        self.password_panel = ttk.Frame(card, style="Card.TFrame")
+        password_row = ttk.Frame(self.password_panel, style="Card.TFrame")
+        password_row.pack(fill="x")
+        password_fields = ttk.Frame(password_row, style="Card.TFrame")
+        password_fields.pack(side="left", fill="x", expand=True, padx=(0, 12))
+        self.password = self._labeled_entry(
+            password_fields,
+            "Senha de verificação em duas etapas",
+            show="•",
+        )
+        self.verify_password_button = ttk.Button(
+            password_row,
+            text="Confirmar senha",
+            style="Secondary.TButton",
+            command=self._verify_password,
+        )
+        self.verify_password_button.pack(side="right", anchor="s")
+
+        actions = ttk.Frame(card, style="Card.TFrame")
+        actions.pack(fill="x", pady=(22, 0))
+        self.request_code_button = ttk.Button(
+            actions,
+            text="Enviar código de login",
+            style="Primary.TButton",
+            command=self._request_code,
+        )
+        self.request_code_button.pack(side="right")
+
+    def _build_group_step(self) -> None:
+        page = tk.Frame(self.step_host, bg=COLORS["canvas"])
+        self.step_frames[2] = page
+        card = self._card(page)
+        ttk.Label(card, text="Escolha o grupo do seu drive", style="CardTitle.TLabel").pack(anchor="w")
+        ttk.Label(
+            card,
+            text="O TeleVault vai mostrar os tópicos desse grupo como pastas no Linux.",
+            style="Hint.TLabel",
+            wraplength=620,
+        ).pack(anchor="w", pady=(6, 20))
+        info = tk.Frame(card, bg="#f7f8fc", padx=14, pady=13)
+        info.pack(fill="x", pady=(0, 18))
+        tk.Label(
+            info,
+            text="F",
+            bg=COLORS["accent_soft"],
+            fg=COLORS["accent"],
+            font=("Inter", 14, "bold"),
+        ).pack(side="left", padx=(0, 10))
+        tk.Label(
+            info,
+            text="Somente supergrupos privados com Fórum ativado aparecem aqui.",
+            bg="#f7f8fc",
+            fg=COLORS["muted"],
+            font=("Inter", 9),
+            wraplength=560,
+            justify="left",
+        ).pack(side="left", fill="x", expand=True)
+        ttk.Label(
+            card,
+            text="Supergrupo",
+            style="Card.TLabel",
+            font=("Inter", 9, "bold"),
+        ).pack(anchor="w", pady=(0, 6))
+        selection = ttk.Frame(card, style="Card.TFrame")
+        selection.pack(fill="x")
+        self.group_combo = ttk.Combobox(selection, state="readonly")
+        self.group_combo.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        self.group_combo.bind("<<ComboboxSelected>>", self._on_group_selected)
+        self.refresh_groups_button = ttk.Button(
+            selection,
+            text="Atualizar lista",
+            style="Secondary.TButton",
+            command=self._refresh_groups,
+        )
+        self.refresh_groups_button.pack(side="right")
+        ttk.Label(
+            card,
+            text="Configure o grupo no Telegram e depois clique em Atualizar lista.",
+            style="Hint.TLabel",
+            wraplength=620,
+        ).pack(anchor="w", pady=(12, 0))
+        self.group_diagnostics_panel = tk.Frame(
+            card,
+            bg="#fff6e8",
+            padx=13,
+            pady=11,
+        )
+        self.group_diagnostics_text = tk.StringVar()
+        tk.Label(
+            self.group_diagnostics_panel,
+            textvariable=self.group_diagnostics_text,
+            bg="#fff6e8",
+            fg="#765a35",
+            font=("Inter", 9),
+            wraplength=550,
+            justify="left",
+        ).pack(anchor="w")
+        self.group_diagnostics_panel.pack_forget()
+        self.group_actions = ttk.Frame(card, style="Card.TFrame")
+        self.group_actions.pack(fill="x", pady=(26, 0))
+        ttk.Button(
+            self.group_actions,
+            text="Voltar",
+            style="Secondary.TButton",
+            command=lambda: self._show_step(1),
+        ).pack(side="left")
+        self.group_next_button = ttk.Button(
+            self.group_actions,
+            text="Continuar",
+            style="Primary.TButton",
+            command=self._continue_to_mount,
+            state="disabled",
+        )
+        self.group_next_button.pack(side="right")
+
+    def _build_mount_step(self) -> None:
+        page = tk.Frame(self.step_host, bg=COLORS["canvas"])
+        self.step_frames[3] = page
+        card = self._card(page)
+        ttk.Label(card, text="Onde o drive vai aparecer?", style="CardTitle.TLabel").pack(anchor="w")
+        ttk.Label(
+            card,
+            text="Escolha uma pasta local para abrir os arquivos do Telegram pelo gerenciador de arquivos.",
+            style="Hint.TLabel",
+            wraplength=620,
+        ).pack(anchor="w", pady=(6, 20))
+        selected = tk.Frame(card, bg="#f7f8fc", padx=14, pady=12)
+        selected.pack(fill="x", pady=(0, 19))
+        tk.Label(
+            selected,
+            text="TELEGRAM",
+            bg="#f7f8fc",
+            fg=COLORS["muted"],
+            font=("Inter", 8, "bold"),
+        ).pack(anchor="w")
+        self.selected_group_label = tk.Label(
+            selected,
+            text="Nenhum grupo selecionado",
+            bg="#f7f8fc",
+            fg=COLORS["text"],
+            font=("Inter", 10, "bold"),
+        )
+        self.selected_group_label.pack(anchor="w", pady=(4, 0))
+        ttk.Label(
+            card,
+            text="Pasta de montagem",
+            style="Card.TLabel",
+            font=("Inter", 9, "bold"),
+        ).pack(anchor="w", pady=(0, 6))
+        path_row = ttk.Frame(card, style="Card.TFrame")
+        path_row.pack(fill="x")
+        self.mount_path = ttk.Entry(path_row)
+        self.mount_path.insert(0, self.settings.get("mount_path", str(Path.home() / "TelegramDrive")))
+        self.mount_path.pack(side="left", fill="x", expand=True, padx=(0, 10))
+        ttk.Button(
+            path_row,
+            text="Escolher pasta…",
+            style="Secondary.TButton",
+            command=self._choose_mount_path,
+        ).pack(side="right")
+        note = tk.Frame(card, bg="#fff6e8", padx=13, pady=11)
+        note.pack(fill="x", pady=(16, 0))
+        tk.Label(
+            note,
+            text="!",
+            bg="#fff6e8",
+            fg="#b56a12",
+            font=("Inter", 11, "bold"),
+        ).pack(side="left", padx=(0, 9))
+        tk.Label(
+            note,
+            text="Use uma pasta vazia. O TeleVault não oculta nem sobrescreve arquivos existentes.",
+            bg="#fff6e8",
+            fg="#765a35",
+            font=("Inter", 9),
+            wraplength=570,
+            justify="left",
+        ).pack(side="left", fill="x", expand=True)
+        actions = ttk.Frame(card, style="Card.TFrame")
+        actions.pack(fill="x", pady=(26, 0))
+        ttk.Button(
+            actions,
+            text="Voltar",
+            style="Secondary.TButton",
+            command=lambda: self._show_step(2),
+        ).pack(side="left")
+        self.mount_button = ttk.Button(
+            actions,
+            text="Montar meu Telegram Drive",
+            style="Primary.TButton",
+            command=self._mount,
+        )
+        self.mount_button.pack(side="right")
+        self.unmount_button = ttk.Button(
+            actions,
+            text="Desmontar",
+            style="Secondary.TButton",
+            command=self._unmount,
+            state="disabled",
+        )
+        self.unmount_button.pack(side="right", padx=(0, 8))
+
+    def _show_step(self, step: int) -> None:
+        self.current_step = step
+        titles = {
+            1: (
+                "Conecte sua conta",
+                "Use seu telefone do Telegram. O código de confirmação só aparece depois que você solicitar.",
+            ),
+            2: (
+                "Selecione um supergrupo",
+                "Escolha o grupo privado com Fórum que será usado como drive.",
+            ),
+            3: (
+                "Escolha sua pasta local",
+                "Defina onde a unidade Telegram será montada no seu computador.",
+            ),
+        }
+        title, subtitle = titles[step]
+        self.page_title.configure(text=title)
+        self.page_subtitle.configure(text=subtitle)
+        for frame in self.step_frames.values():
+            frame.pack_forget()
+        self.step_frames[step].pack(fill="both", expand=True)
+        self._update_step_rail()
+
+    def _update_step_rail(self) -> None:
+        for index, (row, icon, name, hint) in enumerate(self.step_rail, start=1):
+            completed = (index == 1 and self.authenticated) or (
+                index == 2 and self.selected_group is not None
+            )
+            active = index == self.current_step
+            background = COLORS["nav_active"] if active else COLORS["nav"]
+            foreground = "#ffffff" if active else "#c5cfdf" if completed else "#aab6cb"
+            row.configure(background=background)
+            icon.configure(
+                text="✓" if completed else str(index),
+                background=COLORS["accent"] if active else background,
+                foreground="#ffffff" if active else "#a6b2c7",
+            )
+            name.configure(background=background, foreground=foreground)
+            hint.configure(background=background)
 
     def _load_settings(self) -> dict:
         try:
@@ -173,10 +644,11 @@ class TeleVaultDesktop:
         except (json.JSONDecodeError, OSError):
             return {}
 
-    def _save_settings(self) -> None:
+    def _save_settings(self, *, auto_mount: bool | None = None) -> None:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(CONFIG_DIR, 0o700)
         temporary = SETTINGS_FILE.with_suffix(".tmp")
+        disk_settings = self._load_settings()
         try:
             chat_id = (
                 self.groups[self.group_combo.get()].chat_id
@@ -193,6 +665,11 @@ class TeleVaultDesktop:
                     "phone": self.phone.get().strip(),
                     "chat_id": chat_id,
                     "mount_path": self.mount_path.get().strip(),
+                    "auto_mount": (
+                        disk_settings.get("auto_mount", self.settings.get("auto_mount", False))
+                        if auto_mount is None
+                        else auto_mount
+                    ),
                 },
                 indent=2,
             ),
@@ -223,15 +700,50 @@ class TeleVaultDesktop:
         return api_id, api_hash
 
     def _restore_session(self) -> str:
+        try:
+            response = send_control_request(CONTROL_SOCKET, "groups", timeout=30)
+        except (FileNotFoundError, ConnectionRefusedError):
+            response = None
+        if response is not None:
+            if not response.get("ok"):
+                raise RuntimeError(response.get("error", "Não foi possível carregar os grupos"))
+            self.service_active = True
+            candidates = [
+                TelegramGroupCandidate(
+                    chat_id=int(group["chat_id"]),
+                    title=str(group["title"]),
+                    forum_enabled=bool(group["forum_enabled"]),
+                    is_private=bool(group["is_private"]),
+                )
+                for group in response.get("groups", [])
+            ]
+            self._events.put(("authorized",))
+            groups = self._publish_groups(candidates)
+            return f"Sessão Telegram restaurada pelo serviço. {len(groups)} grupo(s) com Fórum encontrado(s)."
+
         session = self._get_session(
             int(self.settings["api_id"]),
             self.settings["api_hash"],
         )
         if session.is_authorized():
-            groups = session.forum_groups()
-            self._events.put(("groups", groups))
+            groups = self._discover_groups(session)
+            self._events.put(("authorized",))
             return f"Sessão Telegram restaurada. {len(groups)} grupo(s) com Fórum encontrado(s)."
         return "Credenciais salvas. Informe seu telefone e solicite um código de login."
+
+    def _discover_groups(self, session: TelegramUserSession) -> list[ForumGroup]:
+        candidates = session.group_candidates()
+        return self._publish_groups(candidates)
+
+    def _publish_groups(self, candidates: list[TelegramGroupCandidate]) -> list[ForumGroup]:
+        groups = [
+            ForumGroup(candidate.chat_id, candidate.title)
+            for candidate in candidates
+            if candidate.forum_enabled and candidate.is_private
+        ]
+        self._events.put(("group_diagnostics", candidates))
+        self._events.put(("groups", groups))
+        return groups
 
     def _request_code(self) -> None:
         phone = self.phone.get().strip()
@@ -248,7 +760,8 @@ class TeleVaultDesktop:
         def task() -> str:
             session = self._get_session(api_id, api_hash)
             session.request_code(phone)
-            return "Código enviado pelo Telegram. Digite-o e selecione Verificar código."
+            self._events.put(("auth_stage", "code"))
+            return "Código enviado pelo Telegram. Informe-o para continuar."
 
         self._run_task("Solicitando código de login…", task)
 
@@ -269,10 +782,11 @@ class TeleVaultDesktop:
             session = self._get_session(api_id, api_hash)
             result = session.verify_code(phone, code)
             if result == "password_required":
-                return "Telegram exige a senha de duas etapas. Informe-a e selecione Verificar senha."
-            groups = session.forum_groups()
-            self._events.put(("groups", groups))
-            return "Conta autenticada. Escolha um supergrupo com Fórum."
+                self._events.put(("auth_stage", "password"))
+                return "Telegram solicitou a senha de verificação em duas etapas."
+            groups = self._discover_groups(session)
+            self._events.put(("authorized",))
+            return "Conta autenticada. Agora escolha um supergrupo."
 
         self._run_task("Verificando código de login…", task)
 
@@ -291,40 +805,114 @@ class TeleVaultDesktop:
         def task() -> str:
             session = self._get_session(api_id, api_hash)
             session.verify_password(password)
-            groups = session.forum_groups()
-            self._events.put(("groups", groups))
-            return "Conta autenticada. Escolha um supergrupo com Fórum."
+            groups = self._discover_groups(session)
+            self._events.put(("authorized",))
+            return "Conta autenticada. Agora escolha um supergrupo."
 
         self._run_task("Verificando senha…", task)
 
     def _refresh_groups(self) -> None:
         try:
-            api_id, api_hash = self._credentials()
+            credentials = self._credentials() if not self.service_active else None
             self._save_settings()
         except (ValueError, tk.TclError) as error:
             messagebox.showerror(APP_NAME, str(error))
             return
+        self.group_diagnostics_panel.pack_forget()
 
         def task() -> str:
-            session = self._get_session(api_id, api_hash)
-            if not session.is_authorized():
-                raise RuntimeError("Autentique a conta Telegram antes de buscar grupos.")
-            groups = session.forum_groups()
-            self._events.put(("groups", groups))
+            if self.service_active:
+                response = send_control_request(CONTROL_SOCKET, "groups", timeout=30)
+                if not response.get("ok"):
+                    raise RuntimeError(response.get("error", "Não foi possível buscar os grupos"))
+                candidates = [
+                    TelegramGroupCandidate(
+                        chat_id=int(group["chat_id"]),
+                        title=str(group["title"]),
+                        forum_enabled=bool(group["forum_enabled"]),
+                        is_private=bool(group["is_private"]),
+                    )
+                    for group in response.get("groups", [])
+                ]
+                groups = self._publish_groups(candidates)
+            else:
+                if credentials is None:
+                    raise RuntimeError("Informe as credenciais da conta Telegram.")
+                api_id, api_hash = credentials
+                session = self._get_session(api_id, api_hash)
+                if not session.is_authorized():
+                    raise RuntimeError("Autentique a conta Telegram antes de buscar grupos.")
+                groups = self._discover_groups(session)
             return f"{len(groups)} supergrupo(s) com Fórum encontrado(s)."
 
         self._run_task("Buscando supergrupos com Fórum…", task)
 
 
     def _choose_mount_path(self) -> None:
+        initial_dir = Path(self.mount_path.get()).expanduser()
+        if not initial_dir.is_dir():
+            initial_dir = initial_dir.parent
+        if not initial_dir.is_dir():
+            initial_dir = Path.home()
         directory = filedialog.askdirectory(
             title="Escolha a pasta onde o drive Telegram ficará",
-            initialdir=self.mount_path.get() or str(Path.home()),
+            initialdir=str(initial_dir),
             mustexist=False,
         )
         if directory:
             self.mount_path.delete(0, "end")
             self.mount_path.insert(0, directory)
+
+    def _on_group_selected(self, _event=None) -> None:
+        self.selected_group = self.groups.get(self.group_combo.get())
+        self.group_next_button.configure(
+            state="normal" if self.selected_group is not None else "disabled"
+        )
+        self._update_step_rail()
+
+    def _continue_to_mount(self) -> None:
+        self._on_group_selected()
+        if self.selected_group is None:
+            return
+        self.selected_group_label.configure(text=str(self.selected_group))
+        self._save_settings()
+        self._show_step(3)
+
+    @staticmethod
+    def _group_setup_message(candidates: list[TelegramGroupCandidate]) -> str:
+        if not candidates:
+            return (
+                "Não encontrei supergrupos nesta conta. Confira se o app entrou na mesma "
+                "conta Telegram que participa do grupo. Não precisa criar ou adicionar bot."
+            )
+        if any(candidate.forum_enabled and candidate.is_private for candidate in candidates):
+            return ""
+
+        blockers = []
+        for candidate in candidates:
+            reasons = []
+            if not candidate.is_private:
+                reasons.append("está público")
+            if not candidate.forum_enabled:
+                reasons.append("Tópicos está desativado")
+            if reasons:
+                blockers.append(f"• {candidate.title}: {', '.join(reasons)}.")
+
+        if not blockers:
+            return ""
+
+        message = (
+            "O grupo ainda não está pronto:\n"
+            + "\n".join(blockers[:5])
+            + "\n\nNo Telegram:\n"
+            "1. Editar grupo → Tipo de grupo → Privado.\n"
+            "2. Ative Tópicos e salve.\n"
+            "3. Volte aqui e clique Atualizar lista.\n"
+            "O app usa sua conta pessoal; não precisa de bot."
+        )
+        if len(blockers) > 5:
+            message += f"\n(Exibindo 5 de {len(blockers)} grupos.)"
+        return message
 
     def _mount(self) -> None:
         group_name = self.group_combo.get()
@@ -332,7 +920,7 @@ class TeleVaultDesktop:
         if group is None:
             messagebox.showerror(APP_NAME, "Selecione um supergrupo com Fórum.")
             return
-        if self.session is None:
+        if self.session is None and not self.authenticated:
             messagebox.showerror(APP_NAME, "Autentique sua conta Telegram antes de montar.")
             return
         mount_path = Path(self.mount_path.get()).expanduser()
@@ -340,99 +928,91 @@ class TeleVaultDesktop:
             messagebox.showerror(APP_NAME, "O caminho de montagem deve ser absoluto.")
             return
         mount_path.mkdir(parents=True, exist_ok=True)
-        if any(mount_path.iterdir()):
+        if not self.drive_mounted and not os.path.ismount(mount_path) and any(mount_path.iterdir()):
             messagebox.showerror(
                 APP_NAME,
                 "A pasta escolhida não está vazia. Escolha outra para evitar ocultar arquivos existentes.",
             )
             return
-        self._save_settings()
-        cache_path = DATA_DIR / "cache"
-        log_path = DATA_DIR / "mount.log"
+        self._save_settings(auto_mount=True)
         DATA_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(DATA_DIR, 0o700)
-        self.session.close()
-        self.session = None
-        self._set_auth_controls(False)
-        self.mount_button.configure(state="disabled")
-        try:
-            log_stream = log_path.open("a", encoding="utf-8")
-            self.mount_process = subprocess.Popen(
-                [
-                    sys.executable,
-                    "-m",
-                    "televault.mount_process",
-                    "--settings",
-                    str(SETTINGS_FILE),
-                    "--session",
-                    str(SESSION_FILE),
-                    "--chat-id",
-                    str(group.chat_id),
-                    "--mount-path",
-                    str(mount_path),
-                    "--cache-path",
-                    str(cache_path),
-                ],
-                stdin=subprocess.DEVNULL,
-                stdout=log_stream,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
-            log_stream.close()
-        except (OSError, ValueError) as error:
-            self._set_auth_controls(True)
-            self.mount_button.configure(state="normal")
-            messagebox.showerror(APP_NAME, f"Não foi possível iniciar a montagem: {error}")
-            return
-        self.root.after(1200, self._confirm_mount)
+        if self.session:
+            self.session.close()
+            self.session = None
+        self._run_task("Iniciando o serviço persistente do TeleVault…", self._start_service)
 
-    def _confirm_mount(self) -> None:
-        if self.mount_process is None:
-            return
-        exit_code = self.mount_process.poll()
-        if exit_code is not None:
-            log_path = DATA_DIR / "mount.log"
-            tail = log_path.read_text(encoding="utf-8", errors="replace")[-2000:]
-            messagebox.showerror(
-                APP_NAME,
-                f"A montagem terminou com erro ({exit_code}). Log:\n{tail}",
-            )
-            self.mount_process = None
-            self._set_auth_controls(True)
-            self.mount_button.configure(state="normal")
-            self.unmount_button.configure(state="disabled")
-            return
-        self.mount_button.configure(state="disabled")
-        self.unmount_button.configure(state="normal")
-        self.status.set(f"Drive montado em {self.mount_path.get()}.")
+    def _start_service(self) -> str:
+        subprocess.run(
+            ["systemctl", "--user", "enable", "--now", "televault.service"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=45,
+        )
+        poll_wait = threading.Event()
+        end_time = time.monotonic() + 40
+        while time.monotonic() < end_time:
+            try:
+                status = send_control_request(CONTROL_SOCKET, "status", timeout=2)
+            except OSError:
+                poll_wait.wait(0.5)
+                continue
+            if status.get("mounted"):
+                self.drive_mounted = True
+                self.service_active = True
+                return f"Drive montado em {status.get('mount_path')}."
+            if status.get("last_error"):
+                raise RuntimeError(status["last_error"])
+            poll_wait.wait(0.5)
+        raise TimeoutError("O serviço não montou o drive dentro do tempo esperado")
 
     def _unmount(self) -> bool:
-        mount_path = Path(self.mount_path.get()).expanduser()
-        try:
-            subprocess.run(
-                ["fusermount3", "-u", str(mount_path)],
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
-        except (OSError, subprocess.SubprocessError) as error:
-            details = getattr(error, "stderr", "") or str(error)
-            messagebox.showerror(APP_NAME, f"Não foi possível desmontar: {details}")
-            return False
-        process = self.mount_process
-        if process is not None:
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.terminate()
-                process.wait(timeout=5)
-        self.mount_process = None
-        self._set_auth_controls(True)
-        self.mount_button.configure(state="normal")
-        self.unmount_button.configure(state="disabled")
-        self.status.set("Drive desmontado.")
+        if not self.drive_mounted:
+            return True
+        self._run_task("Desmontando o drive…", self._unmount_service)
         return True
+
+    def _unmount_service(self) -> str:
+        response = send_control_request(CONTROL_SOCKET, "unmount", timeout=35)
+        if not response.get("ok"):
+            raise RuntimeError(response.get("error", "Não foi possível desmontar o drive"))
+        self.drive_mounted = False
+        self.settings["auto_mount"] = False
+        return "Drive desmontado; a fila local foi preservada."
+
+    def _refresh_service_status(self) -> None:
+        try:
+            response = send_control_request(CONTROL_SOCKET, "status", timeout=1)
+            service_active = bool(response.get("service_active", True))
+            mounted = bool(response.get("mounted"))
+        except OSError:
+            service_active = False
+            mounted = False
+        changed = (
+            mounted != self.drive_mounted
+            or service_active != self.service_active
+        )
+        self.drive_mounted = mounted
+        self.service_active = service_active
+        if changed:
+            self._set_auth_controls(not service_active)
+            self.mount_button.configure(state="disabled" if mounted else "normal")
+            self.unmount_button.configure(state="normal" if mounted else "disabled")
+            if mounted:
+                self.status.set(f"Drive montado em {self.mount_path.get()}.")
+            else:
+                self.status.set("Drive desmontado.")
+        self.root.after(3000, self._refresh_service_status)
+
+    def _tray_feedback(self, message: str) -> None:
+        self.status.set(message)
+
+    def _quit_from_tray(self) -> None:
+        if self.session:
+            self.session.close()
+            self.session = None
+        self.root.destroy()
 
     def _set_auth_controls(self, enabled: bool) -> None:
         state = "normal" if enabled else "disabled"
@@ -440,10 +1020,15 @@ class TeleVaultDesktop:
             self.request_code_button,
             self.verify_code_button,
             self.verify_password_button,
-            self.refresh_groups_button,
         ):
             control.configure(state=state)
-        self.group_combo.configure(state="readonly" if enabled else "disabled")
+        service_groups_enabled = enabled or self.service_active
+        self.refresh_groups_button.configure(
+            state="normal" if service_groups_enabled else "disabled"
+        )
+        self.group_combo.configure(
+            state="readonly" if service_groups_enabled else "disabled"
+        )
 
     def _run_task(self, status: str, function) -> None:
         self.status.set(status)
@@ -464,7 +1049,31 @@ class TeleVaultDesktop:
                 event = self._events.get_nowait()
             except queue.Empty:
                 break
-            if event[0] == "groups":
+            if event[0] == "auth_stage":
+                if event[1] == "code":
+                    self.code_panel.pack(fill="x", pady=(17, 0))
+                    self.code.focus_set()
+                elif event[1] == "password":
+                    self.code_panel.pack(fill="x", pady=(17, 0))
+                    self.password_panel.pack(fill="x", pady=(17, 0))
+                    self.password.focus_set()
+            elif event[0] == "group_diagnostics":
+                message = self._group_setup_message(event[1])
+                if message:
+                    self.group_diagnostics_text.set(message)
+                    self.group_diagnostics_panel.pack(
+                        fill="x",
+                        pady=(14, 0),
+                        before=self.group_actions,
+                    )
+                else:
+                    self.group_diagnostics_panel.pack_forget()
+            elif event[0] == "authorized":
+                self.authenticated = True
+                self.code_panel.pack_forget()
+                self.password_panel.pack_forget()
+                self._show_step(2)
+            elif event[0] == "groups":
                 self.groups = {str(group): group for group in event[1]}
                 self.group_combo.configure(values=list(self.groups))
                 saved_chat_id = self.settings.get("chat_id")
@@ -475,26 +1084,31 @@ class TeleVaultDesktop:
                             break
                 elif self.groups:
                     self.group_combo.current(0)
+                self._on_group_selected()
             elif event[0] == "result":
                 _, result, error = event
-                mounted = self.mount_process is not None and self.mount_process.poll() is None
-                self._set_auth_controls(not mounted)
+                mounted = self.drive_mounted
+                self._set_auth_controls(not self.service_active)
                 self.mount_button.configure(state="disabled" if mounted else "normal")
                 self.unmount_button.configure(state="normal" if mounted else "disabled")
                 if error is not None:
                     self.status.set(f"Erro: {type(error).__name__}: {error}")
+                elif self.current_step == 2 and not self.groups:
+                    self.status.set(
+                        "Nenhum grupo pronto. Siga o aviso abaixo e atualize a lista."
+                    )
                 else:
                     self.status.set(result)
         self.root.after(100, self._drain_events)
 
     def _close(self) -> None:
-        if self.mount_process and self.mount_process.poll() is None:
-            if not messagebox.askyesno(APP_NAME, "O drive está montado. Desmontar e sair?"):
-                return
-            if not self._unmount():
-                return
+        if self.tray:
+            self.root.withdraw()
+            self.status.set("TeleVault continua no systray; o drive permanece ativo.")
+            return
         if self.session:
             self.session.close()
+            self.session = None
         self.root.destroy()
 
 

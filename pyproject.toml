@@ -8,8 +8,16 @@ version = "0.1.0"
 description = "Core for a virtual Telegram-backed filesystem"
 requires-python = ">=3.11"
 dependencies = [
-    "Telethon>=1.36,<2",
+    "Telethon>=1.46,<2",
     "fusepy>=3.0,<4",
+    "Pillow>=9,<12",
+    "pystray>=0.19,<1",
+    "python-xlib>=0.33,<1",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8",
 ]
 
 [project.scripts]

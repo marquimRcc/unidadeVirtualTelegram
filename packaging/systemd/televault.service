@@ -1,16 +1,14 @@
 [Unit]
-Description=TeleVault Telegram Forum agent
+Description=TeleVault Telegram drive and upload queue
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-EnvironmentFile=%h/.config/televault/environment
-ExecStart=%h/.local/bin/televault daemon --token ${TELEVAULT_BOT_TOKEN} --chat-id ${TELEVAULT_CHAT_ID}
+ExecStart=%h/.local/bin/televault service
 Restart=on-failure
-RestartSec=10
-NoNewPrivileges=true
-PrivateTmp=true
+RestartSec=5
+TimeoutStopSec=720
 
 [Install]
 WantedBy=default.target

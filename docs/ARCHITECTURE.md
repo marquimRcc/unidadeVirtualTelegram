@@ -21,25 +21,23 @@ O TeleVault oferece configuração simples, backups, automações e montagem de 
 ## Componentes
 
 ```text
-┌──────────────────────────────┐
-│ TeleVault Desktop             │
-│ GTK/Web UI + Agent            │
-│ backup • schedules • watcher  │
-└──────────────┬───────────────┘
-               │ HTTPS / API key
-┌──────────────▼───────────────┐
-│ Backend selecionado           │
-│ Teldrive API ou Forum API     │
-│ catálogo • SQLite            │
-└──────────────┬───────────────┘
-               │ MTProto / Bot API
-┌──────────────▼───────────────┐
-│ Telegram                     │
-│ canais ou tópicos de fórum    │
-└──────────────────────────────┘
-
-TeleVault mount helper ──> rclone backend ──> Teldrive API ou Forum adapter
+┌──────────────────────┐       socket Unix       ┌──────────────────────────┐
+│ Desktop Tk + systray │ ◄─────────────────────► │ systemd --user service   │
+│ configuração/controle│                         │ sessão MTProto + FUSE    │
+└──────────────────────┘                         │ worker de uploads        │
+                                                 └───────────┬──────────────┘
+                                                             │
+                                ┌────────────────────────────┴─────────────┐
+                                │                                          │
+                       ┌────────▼────────┐                       ┌─────────▼────────┐
+                       │ spool + fila    │                       │ Telegram MTProto │
+                       │ SQLite local    │                       │ supergrupo Fórum│
+                       └─────────────────┘                       └──────────────────┘
 ```
+
+O desktop não possui o mount. O serviço de usuário é responsável pela sessão Telegram,
+mount FUSE e worker; fechar ou sair do systray não encerra esse serviço. O modo Teldrive
+e o adaptador rclone permanecem objetivos de arquitetura, não fazem parte deste fluxo.
 
 ## Fluxos principais
 
@@ -53,12 +51,13 @@ TeleVault mount helper ──> rclone backend ──> Teldrive API ou Forum adap
 
 ### Telegram Forum mode
 
-1. O root do mount representa um supergrupo configurado como Fórum.
-2. Cada tópico de primeiro nível aparece como diretório.
-3. Ao criar uma pasta, o adaptador cria o tópico correspondente, se necessário.
-4. Ao copiar um arquivo, o adaptador envia um documento para o tópico.
-5. O banco registra `chat_id`, `topic_id`, `message_id`, caminho lógico, nome, tamanho e hash.
-6. Telegram não oferece sub-tópicos; subpastas ficam como caminhos lógicos no catálogo ou como nomes hierárquicos.
+1. O root do mount representa um supergrupo privado configurado como Fórum; cada tópico de primeiro nível aparece como diretório.
+2. O FUSE grava arquivos novos no spool local, sem fazer chamadas de rede nos callbacks de cópia.
+3. Ao fechar o arquivo, a fila SQLite marca o job como pendente; nomes temporários `.part` só são enviados depois da renomeação final.
+4. Um worker separado envia jobs em série, com retry/backoff; a cópia permanece disponível localmente enquanto aguarda e durante falhas.
+5. Após confirmar o upload e observar a mensagem remota, o serviço remove a cópia de staging. O cache de downloads é separado do spool.
+6. Pausa, retomada, retry manual e status são controlados pelo systray ou por um socket Unix local com permissões restritas.
+7. Telegram não oferece sub-tópicos; subpastas permanecem fora do escopo atual.
 
 O canal comum não deve ser tratado como filesystem. Para mapeamento visual de pastas, o alvo é um supergrupo privado com Fórum e o usuário/bot precisa de `manage_topics`.
 
@@ -72,11 +71,16 @@ O canal comum não deve ser tratado como filesystem. Para mapeamento visual de p
 
 ### Unidade virtual
 
+No fluxo implementado, o FUSE lê documentos remotos e grava novos arquivos no spool local
+antes de enfileirar o envio. Isso evita que a cópia do gerenciador de arquivos espere a
+rede; não transforma o Telegram em armazenamento local permanente nem garante a
+disponibilidade do serviço remoto.
+
 ```bash
 rclone mount teldrive:/Documentos ~/TeleVault/Documentos --vfs-cache-mode full --vfs-cache-max-size 20G --vfs-cache-max-age 24h
 ```
 
-O caminho é uma pasta lógica do Teldrive. O canal Telegram é detalhe de armazenamento e não deve ser tratado como diretório pelo cliente.
+O comando acima é uma direção futura para Teldrive, não o mount Telegram atual.
 
 ## Modelo mínimo de dados local
 
@@ -132,14 +136,14 @@ No Teldrive mode, o banco local não armazena a lista completa de arquivos remot
 
 ## Roadmap técnico
 
-### MVP 1 — Forum mode mínimo
+### MVP 1 — Forum mode mínimo (implementação atual)
 
 - um supergrupo privado com Fórum;
 - tópicos de primeiro nível como diretórios;
 - upload/download de documentos;
-- catálogo local;
-- mount Linux;
-- protótipo Windows.
+- spool local e fila persistente de uploads;
+- serviço de usuário independente da janela e controles via systray;
+- mount Linux.
 
 ### MVP 2 — conexão Teldrive
 

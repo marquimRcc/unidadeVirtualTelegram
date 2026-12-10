@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import time
 import uuid
@@ -78,6 +79,13 @@ def build_parser() -> argparse.ArgumentParser:
     daemon.add_argument("--chat-id", required=True)
     daemon.add_argument("--interval", type=int, default=30)
 
+    subcommands.add_parser("service", help="Run the persistent Telegram drive service")
+    control = subcommands.add_parser("service-control", help="Control the persistent drive service")
+    control.add_argument(
+        "action",
+        choices=("status", "mount", "unmount", "pause", "resume", "sync_now", "shutdown"),
+    )
+
     subcommands.add_parser("desktop", help="Open the Telegram Drive desktop interface")
 
     return parser
@@ -94,6 +102,19 @@ def main(argv: list[str] | None = None) -> int:
         from .desktop import main as desktop_main
 
         return desktop_main()
+
+    if arguments.command == "service":
+        from .service import main as service_main
+
+        return service_main()
+
+    if arguments.command == "service-control":
+        from .control import send_control_request
+        from .service import CONTROL_SOCKET
+
+        response = send_control_request(CONTROL_SOCKET, arguments.action, timeout=30)
+        print(json.dumps(response, ensure_ascii=False))
+        return 0 if response.get("ok") else 1
 
     if arguments.command == "telegram":
         if arguments.telegram_command == "health":
