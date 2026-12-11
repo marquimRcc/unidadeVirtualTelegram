@@ -6,6 +6,7 @@ import tkinter as tk
 from collections.abc import Callable
 
 from .control import send_control_request
+from .icon import create_app_icon
 from .service import CONTROL_SOCKET
 
 
@@ -15,10 +16,12 @@ class TrayController:
         root: tk.Tk,
         on_feedback: Callable[[str], None],
         on_exit: Callable[[], None],
+        on_open_uploads: Callable[[], None],
     ) -> None:
         self.root = root
         self.on_feedback = on_feedback
         self.on_exit = on_exit
+        self.on_open_uploads = on_open_uploads
         self._icon = None
         self._status: dict = {}
         self._lock = threading.Lock()
@@ -26,16 +29,18 @@ class TrayController:
 
     def start(self) -> None:
         import pystray
-        from PIL import Image, ImageDraw
 
         self._stop.clear()
-        image = Image.new("RGBA", (64, 64), "#675de0")
-        draw = ImageDraw.Draw(image)
-        draw.rounded_rectangle((3, 3, 61, 61), radius=14, fill="#675de0")
-        draw.rounded_rectangle((14, 14, 50, 50), radius=9, fill="#ffffff")
-        draw.text((22, 18), "T", fill="#675de0")
+        image = create_app_icon(64)
         menu = pystray.Menu(
             pystray.MenuItem("Abrir TeleVault", self._open, default=True),
+            pystray.MenuItem("Uploads e sincronização", self._open_uploads),
+            pystray.MenuItem(
+                "Abrir pasta do drive",
+                self._open_mount_folder,
+                visible=lambda _: self._mounted(),
+            ),
+            pystray.Menu.SEPARATOR,
             pystray.MenuItem("Montar drive", self._mount, visible=lambda _: not self._mounted()),
             pystray.MenuItem("Desmontar drive", self._unmount, visible=lambda _: self._mounted()),
             pystray.Menu.SEPARATOR,
@@ -68,6 +73,30 @@ class TrayController:
 
     def _open(self, icon, item) -> None:
         self.root.after(0, self._show_window)
+
+    def _open_uploads(self, icon, item) -> None:
+        self.root.after(0, self.on_open_uploads)
+
+    def _open_mount_folder(self, icon, item) -> None:
+        with self._lock:
+            mount_path = self._status.get("mount_path")
+        if not mount_path:
+            self.root.after(0, self.on_feedback, "TeleVault: caminho do drive indisponível.")
+            return
+        try:
+            subprocess.Popen(
+                ["xdg-open", str(mount_path)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError as error:
+            self.root.after(
+                0,
+                self.on_feedback,
+                f"Não foi possível abrir a pasta: {type(error).__name__}: {error}",
+            )
 
     def _show_window(self) -> None:
         self.root.deiconify()

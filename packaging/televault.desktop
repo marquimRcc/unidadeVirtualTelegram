@@ -3,5 +3,6 @@ Type=Application
 Name=TeleVault
 Comment=Montar um supergrupo Telegram como unidade virtual
 Exec=@TELEVAULT_EXEC@ desktop
+Icon=televault
 Terminal=false
 Categories=Utility;FileManager;

@@ -13,6 +13,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from .control import send_control_request
+from .icon import create_app_icon
 from .service import CONTROL_SOCKET
 from .tray import TrayController
 from .user_telegram import ForumGroup, TelegramGroupCandidate, TelegramUserSession
@@ -64,6 +65,7 @@ class TeleVaultDesktop:
                 self.root,
                 self._tray_feedback,
                 self._quit_from_tray,
+                self._show_uploads_from_tray,
             )
             self.tray.start()
         except Exception as error:
@@ -152,6 +154,13 @@ class TeleVaultDesktop:
         self.root.title("TeleVault — Telegram Drive")
         self.root.geometry("980x700")
         self.root.minsize(800, 600)
+        from PIL import ImageTk
+
+        self._window_icons = [
+            ImageTk.PhotoImage(create_app_icon(size), master=self.root)
+            for size in (16, 32, 48, 64, 128)
+        ]
+        self.root.iconphoto(True, *self._window_icons)
 
         shell = tk.Frame(self.root, bg=COLORS["canvas"])
         shell.pack(fill="both", expand=True)
@@ -1313,6 +1322,11 @@ class TeleVaultDesktop:
 
     def _tray_feedback(self, message: str) -> None:
         self.status.set(message)
+
+    def _show_uploads_from_tray(self) -> None:
+        self.root.deiconify()
+        self.root.lift()
+        self._show_uploads()
 
     def _quit_from_tray(self) -> None:
         if self.session:

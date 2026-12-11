@@ -279,12 +279,8 @@ class BackgroundService:
     def status(self) -> dict:
         with self._lock:
             mount_path = str(self._settings.get("mount_path", ""))
-            mounted = bool(
-                mount_path
-                and os.path.ismount(Path(mount_path).expanduser())
-                and self._mount_thread
-                and self._mount_thread.is_alive()
-            )
+            mount_thread = self._mount_thread
+            mounted = bool(self._mounted and mount_thread and mount_thread.is_alive())
             self._mounted = mounted
             queue_status = self._ensure_queue().status()
             return {
